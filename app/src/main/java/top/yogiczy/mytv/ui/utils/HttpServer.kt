@@ -57,7 +57,7 @@ object HttpServer : Loggable() {
                 }
 
                 server.get("/live.m3u") { _, response ->
-                    handleRawResource(response, context, "audio/x-mpegurl", R.raw.live_m3u)
+                    handleRawResource(response, context, "audio/x-mpegurl", R.raw.live)
                 }
 
                 server.get("/epg.json") { _, response ->
