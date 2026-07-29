@@ -107,8 +107,7 @@ fun LeanbackPanelIptvFavoriteList(
                     } else Modifier,
                     iptvProvider = { iptv },
                     currentProgrammeProvider = {
-                        epgListProvider().firstOrNull { epg -> epg.channel == iptv.channelName }
-                            ?.currentProgrammes()?.now
+                        epgListProvider().currentProgrammes(iptv)?.now
                     },
                     showProgrammeProgressProvider = { showProgrammeProgressProvider() },
                     onIptvSelected = { onIptvSelected(iptv) },
@@ -136,9 +135,7 @@ fun LeanbackPanelIptvFavoriteList(
         onDismissRequest = { showEpgDialog = false },
         iptvProvider = { currentShowEpgIptv },
         epgProvider = {
-            epgListProvider().firstOrNull { epg ->
-                epg.channel == currentShowEpgIptv.channelName
-            } ?: Epg()
+            epgListProvider().findByChannel(currentShowEpgIptv) ?: Epg()
         },
         modifier = Modifier
             .handleLeanbackKeyEvents(

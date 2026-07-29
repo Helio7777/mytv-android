@@ -50,9 +50,7 @@ class EpgRepository : FileCacheRepository("epg.json") {
                         parser.nextTag()
                         val channelName = parser.nextText()
 
-                        if (filteredChannels.isEmpty() || filteredChannels.contains(channelName)) {
-                            epgMap[channelId] = Epg(channelName, EpgProgrammeList())
-                        }
+                        epgMap[channelId] = Epg(channelName, EpgProgrammeList())
                     } else if (parser.name == "programme") {
                         val channelId = parser.getAttributeValue(null, "channel")
                         val startTime = parser.getAttributeValue(null, "start")
@@ -122,9 +120,7 @@ class EpgRepository : FileCacheRepository("epg.json") {
             }
         }
 
-        val epgList = channels
-            .filter { filteredChannels.isEmpty() || it.channelName in filteredChannels }
-            .map { channel ->
+        val epgList = channels.map { channel ->
                 Epg(
                     channel = channel.channelName,
                     programmes = EpgProgrammeList(

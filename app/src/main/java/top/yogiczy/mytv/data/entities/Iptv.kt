@@ -18,6 +18,11 @@ data class Iptv(
     val channelName: String = "",
 
     /**
+     * 频道号（tvg-chno），用于EPG匹配
+     */
+    val channelNo: String = "",
+
+    /**
      * 播放地址
      */
     val urlList: List<String> = emptyList(),

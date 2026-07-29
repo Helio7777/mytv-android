@@ -29,6 +29,7 @@ class TvboxIptvParser : IptvParser {
                     IptvResponseItem(
                         name = res[0].trim(),
                         channelName = res[0].trim(),
+                        channelNo = "",
                         groupName = groupName?.trim() ?: "其他",
                         url = url.trim(),
                     )
@@ -43,6 +44,7 @@ class TvboxIptvParser : IptvParser {
                     Iptv(
                         name = nameEntry.key,
                         channelName = nameEntry.value.first().channelName,
+                        channelNo = nameEntry.value.first().channelNo,
                         urlList = nameEntry.value.map { it.url },
                     )
                 }),
@@ -53,6 +55,7 @@ class TvboxIptvParser : IptvParser {
     private data class IptvResponseItem(
         val name: String,
         val channelName: String,
+        val channelNo: String,
         val groupName: String,
         val url: String,
     )
