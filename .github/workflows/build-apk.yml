@@ -40,7 +40,7 @@ jobs:
       - name: Build APK
         run: ./gradlew assemble${{ github.event.inputs.build_type == 'release' && 'Release' || 'Debug' }}
         env:
-          KEYSTORE: app/keystore.jks
+          KEYSTORE: keystore.jks
           KEYSTORE_PASSWORD: android
           KEY_ALIAS: debug
           KEY_PASSWORD: android
