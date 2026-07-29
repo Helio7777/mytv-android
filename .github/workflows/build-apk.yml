@@ -29,8 +29,21 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
+      - name: Generate debug keystore (for release build)
+        if: ${{ github.event.inputs.build_type == 'release' }}
+        run: |
+          keytool -genkey -v -keystore app/keystore.jks \
+            -alias debug -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass android -keypass android \
+            -dname "CN=Debug, OU=Debug, O=Debug, L=Debug, S=Debug, C=US"
+
       - name: Build APK
         run: ./gradlew assemble${{ github.event.inputs.build_type == 'release' && 'Release' || 'Debug' }}
+        env:
+          KEYSTORE: app/keystore.jks
+          KEYSTORE_PASSWORD: android
+          KEY_ALIAS: debug
+          KEY_PASSWORD: android
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
