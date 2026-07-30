@@ -10,6 +10,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import top.yogiczy.mytv.AppGlobal
 import top.yogiczy.mytv.data.entities.Epg
 import top.yogiczy.mytv.data.entities.EpgList
 import top.yogiczy.mytv.data.entities.EpgProgramme
@@ -17,6 +18,7 @@ import top.yogiczy.mytv.data.entities.EpgProgrammeList
 import top.yogiczy.mytv.data.repositories.FileCacheRepository
 import top.yogiczy.mytv.data.utils.Constants
 import top.yogiczy.mytv.utils.Logger
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -29,8 +31,9 @@ import java.util.Locale
  *   POST /live/channelListVer      拿 keyID -> 频道名，节目单是按 keyID 下发的
  *   POST /live/getChannelBillByDate 一次拿回当天所有频道的节目单
  *
- * 两个接口都是明文 json POST，不需要 token，请求体就是 apk 里 UserInfo.toMap() 那一坨
- * 设备信息（服务端并不校验，原样带上只是为了跟原客户端保持一致）。
+ * 两个接口都是 json POST，不需要 token，请求体就是 apk 里 UserInfo.toMap() 那一坨。
+ * 服务端要求 userName 和 mac 都非空，因此使用 Android ID 的哈希派生匿名标识，不发送
+ * Android ID 原值或真实网卡地址。
  *
  * 只用这两个只读接口，apk 的鉴权（/aaa/ 下）和升级（/upgrade/ 下）通道一概不碰——被下发
  * 恶意代码的是那两条链路。
@@ -46,15 +49,30 @@ class EpgRepository : FileCacheRepository("epg.json") {
 
     private val client by lazy { OkHttpClient() }
 
+    private val clientIdentity by lazy {
+        val seed = AppGlobal.deviceId.ifBlank {
+            listOf(Build.MANUFACTURER, Build.MODEL, Build.DEVICE, Build.FINGERPRINT).joinToString("|")
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest("mytv-android-epg:$seed".toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+
+        ClientIdentity(
+            userName = "mytv-${hex.take(16)}",
+            mac = (listOf("02") + hex.drop(16).chunked(2).take(5)).joinToString(":"),
+        )
+    }
+
     /**
      * apk UserInfo.toMap() 的等价请求体
      */
     private fun requestBody(extra: Map<String, String> = emptyMap()): String {
+        val identity = clientIdentity
         val base = linkedMapOf(
             "tokenCode" to "",
             "appKey" to "",
-            "userName" to "",
-            "mac" to "",
+            "userName" to identity.userName,
+            "mac" to identity.mac,
             "deviceType" to Constants.EPG_DEVICE_TYPE,
             "brand" to Build.MANUFACTURER.orEmpty(),
             "model" to Build.MODEL.orEmpty(),
@@ -191,6 +209,11 @@ class EpgRepository : FileCacheRepository("epg.json") {
     companion object {
         private const val RT_CODE_SUCCESS = "S"
     }
+
+    private data class ClientIdentity(
+        val userName: String,
+        val mac: String,
+    )
 
     @Serializable
     private data class ChannelListResponse(
