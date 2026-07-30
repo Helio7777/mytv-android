@@ -6,6 +6,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,17 +35,48 @@ class LeanbackVideoPlayerState(
     /** 元数据 */
     var metadata by mutableStateOf(LeanbackVideoPlayer.Metadata())
 
+    /** 当前播放位置（毫秒） */
+    var positionMs by mutableLongStateOf(0L)
+        private set
+
+    /** 当前媒体总时长（毫秒），未知时为 0 */
+    var durationMs by mutableLongStateOf(0L)
+        private set
+
+    /** 播放意图；缓冲期间仍保持 true */
+    var isPlaying by mutableStateOf(true)
+        private set
+
     fun prepare(url: String) {
         error = null
+        positionMs = 0
+        durationMs = 0
+        isPlaying = true
         instance.prepare(url)
+        instance.play()
     }
 
     fun play() {
+        isPlaying = true
         instance.play()
     }
 
     fun pause() {
+        isPlaying = false
         instance.pause()
+    }
+
+    fun togglePlayPause() {
+        if (isPlaying) pause() else play()
+    }
+
+    fun seekTo(positionMs: Long) {
+        val upperBound = durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+        instance.seekTo(positionMs.coerceIn(0, upperBound))
+    }
+
+    fun seekBy(offsetMs: Long) {
+        seekTo(positionMs + offsetMs)
     }
 
     fun setVideoSurfaceView(surfaceView: SurfaceView) {
@@ -54,6 +86,7 @@ class LeanbackVideoPlayerState(
     private val onReadyListeners = mutableListOf<() -> Unit>()
     private val onErrorListeners = mutableListOf<() -> Unit>()
     private val onCutoffListeners = mutableListOf<() -> Unit>()
+    private val onEndedListeners = mutableListOf<() -> Unit>()
 
     fun onReady(listener: () -> Unit) {
         onReadyListeners.add(listener)
@@ -65,6 +98,10 @@ class LeanbackVideoPlayerState(
 
     fun onCutoff(listener: () -> Unit) {
         onCutoffListeners.add(listener)
+    }
+
+    fun onEnded(listener: () -> Unit) {
+        onEndedListeners.add(listener)
     }
 
     fun initialize() {
@@ -89,12 +126,20 @@ class LeanbackVideoPlayerState(
         instance.onBuffering { if (it) error = null }
         instance.onPrepared { }
         instance.onMetadata { metadata = it }
+        instance.onProgress { position, duration, playing ->
+            positionMs = position
+            durationMs = duration
+            isPlaying = playing
+        }
         instance.onCutoff { onCutoffListeners.forEach { it.invoke() } }
+        instance.onEnded { onEndedListeners.forEach { it.invoke() } }
     }
 
     fun release() {
         onReadyListeners.clear()
         onErrorListeners.clear()
+        onCutoffListeners.clear()
+        onEndedListeners.clear()
         instance.release()
     }
 }

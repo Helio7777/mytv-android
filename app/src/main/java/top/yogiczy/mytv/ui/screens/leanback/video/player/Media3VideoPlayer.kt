@@ -131,12 +131,32 @@ class LeanbackMedia3VideoPlayer(
 
                 updatePositionJob?.cancel()
                 updatePositionJob = coroutineScope.launch {
-                    triggerCurrentPosition(-1)
+                    triggerProgress(
+                        positionMs = 0,
+                        durationMs = 0,
+                        isPlaying = videoPlayer.playWhenReady,
+                        monitorCutoff = videoPlayer.playWhenReady,
+                    )
                     while (true) {
-                        triggerCurrentPosition(videoPlayer.currentPosition)
-                        delay(1000)
+                        triggerProgress(
+                            positionMs = videoPlayer.currentPosition.coerceAtLeast(0),
+                            durationMs = videoPlayer.duration.coerceAtLeast(0),
+                            isPlaying = videoPlayer.playWhenReady,
+                            monitorCutoff = videoPlayer.playWhenReady,
+                        )
+                        delay(500)
                     }
                 }
+            } else if (playbackState == Player.STATE_ENDED) {
+                updatePositionJob?.cancel()
+                updatePositionJob = null
+                triggerProgress(
+                    positionMs = videoPlayer.currentPosition.coerceAtLeast(0),
+                    durationMs = videoPlayer.duration.coerceAtLeast(0),
+                    isPlaying = false,
+                    monitorCutoff = false,
+                )
+                triggerEnded()
             }
 
             if (playbackState != Player.STATE_BUFFERING) {
@@ -207,6 +227,8 @@ class LeanbackMedia3VideoPlayer(
     }
 
     override fun release() {
+        updatePositionJob?.cancel()
+        updatePositionJob = null
         videoPlayer.removeListener(playerListener)
         videoPlayer.removeAnalyticsListener(metadataListener)
         videoPlayer.removeAnalyticsListener(eventLogger)
@@ -226,6 +248,16 @@ class LeanbackMedia3VideoPlayer(
 
     override fun pause() {
         videoPlayer.pause()
+        triggerProgress(
+            positionMs = videoPlayer.currentPosition.coerceAtLeast(0),
+            durationMs = videoPlayer.duration.coerceAtLeast(0),
+            isPlaying = false,
+            monitorCutoff = false,
+        )
+    }
+
+    override fun seekTo(positionMs: Long) {
+        videoPlayer.seekTo(positionMs)
     }
 
     override fun setVideoSurfaceView(surfaceView: SurfaceView) {

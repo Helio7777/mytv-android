@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -37,6 +40,7 @@ import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelDateTimeScreen
 import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelScreen
 import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelTempScreen
 import top.yogiczy.mytv.ui.screens.leanback.panel.rememberLeanbackPanelChannelNoSelectState
+import top.yogiczy.mytv.ui.screens.leanback.playback.LeanbackPlaybackControlsScreen
 import top.yogiczy.mytv.ui.screens.leanback.quickpanel.LeanbackQuickPanelScreen
 import top.yogiczy.mytv.ui.screens.leanback.settings.LeanbackSettingsScreen
 import top.yogiczy.mytv.ui.screens.leanback.settings.LeanbackSettingsViewModel
@@ -75,6 +79,11 @@ fun LeanbackMainContent(
         videoPlayerState = videoPlayerState,
         iptvGroupList = iptvGroupList,
     )
+    var playbackControlsVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(mainContentState.currentPlaybackProgramme) {
+        playbackControlsVisible = mainContentState.isPlayback
+    }
     val panelChannelNoSelectState = rememberLeanbackPanelChannelNoSelectState(
         onChannelNoConfirm = {
             val channelNo = it.toInt() - 1
@@ -93,6 +102,7 @@ fun LeanbackMainContent(
             if (!mainContentState.isPanelVisible
                 && !mainContentState.isSettingsVisible
                 && !mainContentState.isQuickPanelVisible
+                && !mainContentState.isPlayback
             ) {
                 focusRequester.requestFocus()
             }
@@ -107,6 +117,9 @@ fun LeanbackMainContent(
             else if (mainContentState.isSettingsVisible) mainContentState.isSettingsVisible = false
             else if (mainContentState.isQuickPanelVisible) mainContentState.isQuickPanelVisible =
                 false
+            else if (mainContentState.isPlayback && playbackControlsVisible) {
+                playbackControlsVisible = false
+            }
             else if (mainContentState.isPlayback) {
                 mainContentState.backToLive()
                 LeanbackToastState.I.showToast("已返回直播")
@@ -193,6 +206,7 @@ fun LeanbackMainContent(
                         && !mainContentState.isSettingsVisible
                         && !mainContentState.isPanelVisible
                         && !mainContentState.isQuickPanelVisible
+                        && (!mainContentState.isPlayback || !playbackControlsVisible)
                         && panelChannelNoSelectState.channelNo.isEmpty()
             }) {
                 LeanbackPanelDateTimeScreen(
@@ -206,6 +220,7 @@ fun LeanbackMainContent(
 
             LeanbackVisible({
                 mainContentState.isTempPanelVisible
+                        && !mainContentState.isPlayback
                         && !mainContentState.isSettingsVisible
                         && !mainContentState.isPanelVisible
                         && !mainContentState.isQuickPanelVisible
@@ -218,6 +233,31 @@ fun LeanbackMainContent(
                     currentProgrammesProvider = { epgList.currentProgrammes(mainContentState.currentIptv) },
                     showProgrammeProgressProvider = { settingsViewModel.uiShowEpgProgrammeProgress },
                 )
+            }
+
+            if (mainContentState.isPlayback
+                && !mainContentState.isPanelVisible
+                && !mainContentState.isSettingsVisible
+                && !mainContentState.isQuickPanelVisible
+            ) {
+                val playbackProgramme = mainContentState.currentPlaybackProgramme
+                if (playbackProgramme != null) {
+                    LeanbackPlaybackControlsScreen(
+                        visible = playbackControlsVisible,
+                        onVisibleChange = { playbackControlsVisible = it },
+                        iptv = mainContentState.currentIptv,
+                        programme = playbackProgramme,
+                        playerState = videoPlayerState,
+                        onOpenProgrammeGuide = {
+                            mainContentState.isPanelVisible = true
+                        },
+                        onBackToLive = {
+                            playbackControlsVisible = false
+                            mainContentState.backToLive()
+                            LeanbackToastState.I.showToast("已返回直播")
+                        },
+                    )
+                }
             }
 
             LeanbackVisible({ !settingsViewModel.uiUseClassicPanelScreen && mainContentState.isPanelVisible }) {

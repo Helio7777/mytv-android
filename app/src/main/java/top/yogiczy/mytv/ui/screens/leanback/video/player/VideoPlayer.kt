@@ -23,6 +23,8 @@ abstract class LeanbackVideoPlayer(
     }
 
     open fun release() {
+        loadTimeoutJob?.cancel()
+        cutoffTimeoutJob?.cancel()
         clearAllListeners()
     }
 
@@ -31,6 +33,8 @@ abstract class LeanbackVideoPlayer(
     abstract fun play()
 
     abstract fun pause()
+
+    abstract fun seekTo(positionMs: Long)
 
     abstract fun setVideoSurfaceView(surfaceView: SurfaceView)
 
@@ -41,6 +45,8 @@ abstract class LeanbackVideoPlayer(
     private val onPreparedListeners = mutableListOf<() -> Unit>()
     private val onMetadataListeners = mutableListOf<(metadata: Metadata) -> Unit>()
     private val onCutoffListeners = mutableListOf<() -> Unit>()
+    private val onEndedListeners = mutableListOf<() -> Unit>()
+    private val onProgressListeners = mutableListOf<(positionMs: Long, durationMs: Long, isPlaying: Boolean) -> Unit>()
 
     private fun clearAllListeners() {
         onResolutionListeners.clear()
@@ -50,6 +56,8 @@ abstract class LeanbackVideoPlayer(
         onPreparedListeners.clear()
         onMetadataListeners.clear()
         onCutoffListeners.clear()
+        onEndedListeners.clear()
+        onProgressListeners.clear()
     }
 
     protected fun triggerResolution(width: Int, height: Int) {
@@ -88,15 +96,28 @@ abstract class LeanbackVideoPlayer(
         onMetadataListeners.forEach { it(metadata) }
     }
 
-    protected fun triggerCurrentPosition(newPosition: Long) {
-        if (currentPosition != newPosition) {
+    protected fun triggerEnded() {
+        onEndedListeners.forEach { it() }
+    }
+
+    protected fun triggerProgress(
+        positionMs: Long,
+        durationMs: Long,
+        isPlaying: Boolean,
+        monitorCutoff: Boolean,
+    ) {
+        if (!monitorCutoff) {
+            cutoffTimeoutJob?.cancel()
+            cutoffTimeoutJob = null
+        } else if (cutoffTimeoutJob == null || currentPosition != positionMs) {
             cutoffTimeoutJob?.cancel()
             cutoffTimeoutJob = coroutineScope.launch {
                 delay(SP.videoPlayerLoadTimeout)
                 onCutoffListeners.forEach { it() }
             }
         }
-        currentPosition = newPosition
+        currentPosition = positionMs
+        onProgressListeners.forEach { it(positionMs, durationMs, isPlaying) }
     }
 
     fun onResolution(listener: (width: Int, height: Int) -> Unit) {
@@ -125,6 +146,14 @@ abstract class LeanbackVideoPlayer(
 
     fun onCutoff(listener: () -> Unit) {
         onCutoffListeners.add(listener)
+    }
+
+    fun onEnded(listener: () -> Unit) {
+        onEndedListeners.add(listener)
+    }
+
+    fun onProgress(listener: (positionMs: Long, durationMs: Long, isPlaying: Boolean) -> Unit) {
+        onProgressListeners.add(listener)
     }
 
     data class PlaybackException(

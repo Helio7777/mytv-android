@@ -114,6 +114,15 @@ class LeanbackMainContentState(
             if (programme != null) playbackProgramme(_currentIptv, programme)
             else changeCurrentIptv(_currentIptv, _currentIptvUrlIdx)
         }
+
+        videoPlayerState.onEnded {
+            if (isPlayback) {
+                backToLive()
+                LeanbackToastState.I.showToast("回看结束，已返回直播")
+            } else {
+                changeCurrentIptv(_currentIptv, _currentIptvUrlIdx)
+            }
+        }
     }
 
     private fun getPrevIptv(): Iptv {
