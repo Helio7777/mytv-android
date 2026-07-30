@@ -154,10 +154,12 @@ fun LeanbackPlaybackControlsScreen(
                     }
                 },
                 onSettings = {
-                    if (rootFocused) {
-                        onVisibleChange(true)
-                        onOpenProgrammeGuide()
-                    }
+                    onVisibleChange(true)
+                    onOpenProgrammeGuide()
+                },
+                onGuide = {
+                    onVisibleChange(true)
+                    onOpenProgrammeGuide()
                 },
             ),
     ) {

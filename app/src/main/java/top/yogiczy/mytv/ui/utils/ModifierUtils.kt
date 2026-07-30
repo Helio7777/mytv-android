@@ -103,6 +103,7 @@ fun Modifier.handleLeanbackKeyEvents(
     onSelect: () -> Unit = {},
     onLongSelect: () -> Unit = {},
     onSettings: () -> Unit = {},
+    onGuide: () -> Unit = {},
     onNumber: (Int) -> Unit = {},
 ) = this then handleLeanbackKeyEvents(
     onKeyTap = mapOf(
@@ -121,6 +122,8 @@ fun Modifier.handleLeanbackKeyEvents(
         KeyEvent.KEYCODE_SETTINGS to onSettings,
         KeyEvent.KEYCODE_HELP to onSettings,
         KeyEvent.KEYCODE_H to onSettings,
+
+        KeyEvent.KEYCODE_GUIDE to onGuide,
 
         KeyEvent.KEYCODE_L to onLongSelect,
 

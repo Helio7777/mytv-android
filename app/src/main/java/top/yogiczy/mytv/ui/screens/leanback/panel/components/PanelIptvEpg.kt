@@ -1,6 +1,9 @@
 package top.yogiczy.mytv.ui.screens.leanback.panel.components
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
@@ -18,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -49,6 +53,7 @@ fun LeanbackPanelIptvEpgDialog(
     onDismissRequest: () -> Unit = {},
     iptvProvider: () -> Iptv = { Iptv() },
     epgProvider: () -> Epg = { Epg() },
+    initialProgrammeProvider: () -> EpgProgramme? = { null },
     onProgrammePlayback: (Iptv, EpgProgramme) -> Unit = { _, _ -> },
     onUserAction: () -> Unit = {}
 ) {
@@ -60,16 +65,22 @@ fun LeanbackPanelIptvEpgDialog(
         AlertDialog(
             modifier = modifier,
             onDismissRequest = onDismissRequest,
-            confirmButton = {
-                Text(text = if (playbackSupported) "左右切换频道；选中已播完的节目可回看" else "左右切换频道")
-            },
-            title = { Text(iptv.channelName) },
+            confirmButton = {},
+            title = { Text("${iptv.channelName}节目单") },
             text = {
                 val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
                 var hasFocused by remember(iptv) { mutableStateOf(false) }
 
+                val initialProgramme = initialProgrammeProvider()
+                    ?.takeIf { it in epg.programmes }
+                val initialProgrammeIndex = if (initialProgramme != null) {
+                    epg.programmes.indexOf(initialProgramme)
+                } else {
+                    epg.programmes.indexOfFirst { it.isLive() }
+                }
+
                 val listState = TvLazyListState(
-                    max(0, epg.programmes.indexOfFirst { it.isLive() } - 2))
+                    max(0, initialProgrammeIndex - 2))
 
                 LaunchedEffect(listState) {
                     snapshotFlow { listState.isScrollInProgress }
@@ -89,9 +100,15 @@ fun LeanbackPanelIptvEpgDialog(
                             val canPlayback = playbackSupported
                                 && programme.args.isNotEmpty()
                                 && programme.isEnded()
+                            val isCurrentPlayback = programme == initialProgramme
 
                             LaunchedEffect(Unit) {
-                                if (programme.isLive() && !hasFocused) {
+                                val shouldFocus = if (initialProgramme != null) {
+                                    programme == initialProgramme
+                                } else {
+                                    programme.isLive()
+                                }
+                                if (shouldFocus && !hasFocused) {
                                     hasFocused = true
                                     focusRequester.requestFocus()
                                 }
@@ -118,7 +135,7 @@ fun LeanbackPanelIptvEpgDialog(
                                         focusedContainerColor = MaterialTheme.colorScheme.onBackground,
                                         selectedContainerColor = Color.Transparent,
                                     ),
-                                    selected = programme.isLive(),
+                                    selected = programme.isLive() || isCurrentPlayback,
                                     onClick = {
                                         if (canPlayback) onProgrammePlayback(iptv, programme)
                                     },
@@ -139,14 +156,14 @@ fun LeanbackPanelIptvEpgDialog(
                                     },
                                     trailingContent = {
                                         if (programme.isLive()) {
-                                            Icon(
-                                                Icons.Default.PlayArrow,
-                                                contentDescription = "playing",
+                                            ProgrammeStatus(
+                                                icon = Icons.Default.PlayArrow,
+                                                text = "直播中",
                                             )
                                         } else if (canPlayback) {
-                                            Icon(
-                                                Icons.Default.Replay,
-                                                contentDescription = "playback",
+                                            ProgrammeStatus(
+                                                icon = Icons.Default.Replay,
+                                                text = if (isCurrentPlayback) "回看中" else "回看",
                                             )
                                         }
                                     },
@@ -189,6 +206,18 @@ fun LeanbackPanelIptvEpgDialog(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun ProgrammeStatus(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null)
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text)
     }
 }
 

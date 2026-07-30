@@ -27,8 +27,10 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yogiczy.mytv.AppGlobal
+import top.yogiczy.mytv.data.entities.Epg
 import top.yogiczy.mytv.data.entities.EpgList
 import top.yogiczy.mytv.data.entities.EpgList.Companion.currentProgrammes
+import top.yogiczy.mytv.data.entities.EpgList.Companion.findByChannel
 import top.yogiczy.mytv.data.entities.IptvGroupList
 import top.yogiczy.mytv.data.entities.IptvGroupList.Companion.iptvIdx
 import top.yogiczy.mytv.data.entities.IptvGroupList.Companion.iptvList
@@ -39,6 +41,7 @@ import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelChannelNoSelectSc
 import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelDateTimeScreen
 import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelScreen
 import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelTempScreen
+import top.yogiczy.mytv.ui.screens.leanback.panel.components.LeanbackPanelIptvEpgDialog
 import top.yogiczy.mytv.ui.screens.leanback.panel.rememberLeanbackPanelChannelNoSelectState
 import top.yogiczy.mytv.ui.screens.leanback.playback.LeanbackPlaybackControlsScreen
 import top.yogiczy.mytv.ui.screens.leanback.quickpanel.LeanbackQuickPanelScreen
@@ -80,6 +83,7 @@ fun LeanbackMainContent(
         iptvGroupList = iptvGroupList,
     )
     var playbackControlsVisible by remember { mutableStateOf(false) }
+    var programmeGuideVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(mainContentState.currentPlaybackProgramme) {
         playbackControlsVisible = mainContentState.isPlayback
@@ -103,6 +107,7 @@ fun LeanbackMainContent(
                 && !mainContentState.isSettingsVisible
                 && !mainContentState.isQuickPanelVisible
                 && !mainContentState.isPlayback
+                && !programmeGuideVisible
             ) {
                 focusRequester.requestFocus()
             }
@@ -113,7 +118,8 @@ fun LeanbackMainContent(
     LeanbackBackPressHandledArea(
         modifier = modifier,
         onBackPressed = {
-            if (mainContentState.isPanelVisible) mainContentState.isPanelVisible = false
+            if (programmeGuideVisible) programmeGuideVisible = false
+            else if (mainContentState.isPanelVisible) mainContentState.isPanelVisible = false
             else if (mainContentState.isSettingsVisible) mainContentState.isSettingsVisible = false
             else if (mainContentState.isQuickPanelVisible) mainContentState.isQuickPanelVisible =
                 false
@@ -160,6 +166,7 @@ fun LeanbackMainContent(
                     onSelect = { mainContentState.isPanelVisible = true },
                     onLongSelect = { mainContentState.isQuickPanelVisible = true },
                     onSettings = { mainContentState.isQuickPanelVisible = true },
+                    onGuide = { programmeGuideVisible = true },
                     onNumber = {
                         if (settingsViewModel.iptvChannelNoSelectEnable) {
                             panelChannelNoSelectState.input(it)
@@ -239,6 +246,7 @@ fun LeanbackMainContent(
                 && !mainContentState.isPanelVisible
                 && !mainContentState.isSettingsVisible
                 && !mainContentState.isQuickPanelVisible
+                && !programmeGuideVisible
             ) {
                 val playbackProgramme = mainContentState.currentPlaybackProgramme
                 if (playbackProgramme != null) {
@@ -249,7 +257,7 @@ fun LeanbackMainContent(
                         programme = playbackProgramme,
                         playerState = videoPlayerState,
                         onOpenProgrammeGuide = {
-                            mainContentState.isPanelVisible = true
+                            programmeGuideVisible = true
                         },
                         onBackToLive = {
                             playbackControlsVisible = false
@@ -288,6 +296,10 @@ fun LeanbackMainContent(
                     onProgrammePlayback = { iptv, programme ->
                         mainContentState.playbackProgramme(iptv, programme)
                     },
+                    onShowProgrammeGuide = {
+                        mainContentState.isPanelVisible = false
+                        programmeGuideVisible = true
+                    },
                     onClose = { mainContentState.isPanelVisible = false },
                 )
             }
@@ -322,6 +334,22 @@ fun LeanbackMainContent(
                     },
                 )
             }
+
+            LeanbackPanelIptvEpgDialog(
+                showDialogProvider = { programmeGuideVisible },
+                onDismissRequest = { programmeGuideVisible = false },
+                iptvProvider = { mainContentState.currentIptv },
+                epgProvider = {
+                    epgList.findByChannel(mainContentState.currentIptv) ?: Epg()
+                },
+                initialProgrammeProvider = {
+                    mainContentState.currentPlaybackProgramme
+                },
+                onProgrammePlayback = { iptv, programme ->
+                    programmeGuideVisible = false
+                    mainContentState.playbackProgramme(iptv, programme)
+                },
+            )
         }
 
         LeanbackVisible({ mainContentState.isQuickPanelVisible && !mainContentState.isSettingsVisible }) {
@@ -336,6 +364,10 @@ fun LeanbackMainContent(
                 videoPlayerMetadataProvider = { videoPlayerState.metadata },
                 videoPlayerAspectRatioProvider = { videoPlayerState.aspectRatio },
                 onChangeVideoPlayerAspectRatio = { videoPlayerState.aspectRatio = it },
+                onShowProgrammeGuide = {
+                    mainContentState.isQuickPanelVisible = false
+                    programmeGuideVisible = true
+                },
                 onIptvUrlIdxChange = {
                     mainContentState.changeCurrentIptv(
                         iptv = mainContentState.currentIptv,

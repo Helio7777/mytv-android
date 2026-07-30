@@ -52,6 +52,7 @@ fun LeanbackQuickPanelScreen(
     videoPlayerAspectRatioProvider: () -> Float = { 16f / 9f },
     onChangeVideoPlayerAspectRatio: (Float) -> Unit = {},
     onIptvUrlIdxChange: (Int) -> Unit = {},
+    onShowProgrammeGuide: () -> Unit = {},
     onClearCache: () -> Unit = {},
     onMoreSettings: () -> Unit = {},
     onClose: () -> Unit = {},
@@ -106,6 +107,11 @@ fun LeanbackQuickPanelScreen(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    LeanbackQuickPanelButton(
+                        titleProvider = { "节目单 / 回看" },
+                        onSelect = onShowProgrammeGuide,
+                    )
+
                     LeanbackQuickPanelActionMultipleChannels(
                         currentIptvProvider = currentIptvProvider,
                         currentIptvUrlIdxProvider = currentIptvUrlIdxProvider,
