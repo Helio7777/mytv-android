@@ -32,7 +32,7 @@ import java.util.Locale
  * 两个接口都是明文 json POST，不需要 token，请求体就是 apk 里 UserInfo.toMap() 那一坨
  * 设备信息（服务端并不校验，原样带上只是为了跟原客户端保持一致）。
  *
- * 只用这两个只读接口，apk 的鉴权（/aaa/*）和升级（/upgrade/*）通道一概不碰——被下发
+ * 只用这两个只读接口，apk 的鉴权（/aaa/ 下）和升级（/upgrade/ 下）通道一概不碰——被下发
  * 恶意代码的是那两条链路。
  */
 class EpgRepository : FileCacheRepository("epg.json") {
