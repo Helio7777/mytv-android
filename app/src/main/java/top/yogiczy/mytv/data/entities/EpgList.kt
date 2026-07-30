@@ -18,5 +18,10 @@ data class EpgList(
         fun EpgList.currentProgrammes(iptv: Iptv): EpgProgrammeCurrent? {
             return findByChannel(iptv)?.currentProgrammes()
         }
+
+        fun EpgList.catchupSource(iptv: Iptv): String {
+            return findByChannel(iptv)?.catchupSource.orEmpty()
+                .ifBlank { iptv.catchupSource }
+        }
     }
 }

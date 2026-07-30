@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import top.yogiczy.mytv.AppGlobal
 import top.yogiczy.mytv.data.entities.Epg
 import top.yogiczy.mytv.data.entities.EpgList
+import top.yogiczy.mytv.data.entities.EpgList.Companion.catchupSource
 import top.yogiczy.mytv.data.entities.EpgList.Companion.currentProgrammes
 import top.yogiczy.mytv.data.entities.EpgList.Companion.findByChannel
 import top.yogiczy.mytv.data.entities.IptvGroupList
@@ -294,7 +295,11 @@ fun LeanbackMainContent(
                         settingsViewModel.iptvChannelFavoriteListVisible = it
                     },
                     onProgrammePlayback = { iptv, programme ->
-                        mainContentState.playbackProgramme(iptv, programme)
+                        mainContentState.playbackProgramme(
+                            iptv,
+                            programme,
+                            epgList.catchupSource(iptv),
+                        )
                     },
                     onShowProgrammeGuide = {
                         mainContentState.isPanelVisible = false
@@ -330,7 +335,11 @@ fun LeanbackMainContent(
                     onClose = { mainContentState.isPanelVisible = false },
                     iptvFavoriteEnableProvider = { settingsViewModel.iptvChannelFavoriteEnable },
                     onProgrammePlayback = { iptv, programme ->
-                        mainContentState.playbackProgramme(iptv, programme)
+                        mainContentState.playbackProgramme(
+                            iptv,
+                            programme,
+                            epgList.catchupSource(iptv),
+                        )
                     },
                 )
             }
@@ -347,7 +356,11 @@ fun LeanbackMainContent(
                 },
                 onProgrammePlayback = { iptv, programme ->
                     programmeGuideVisible = false
-                    mainContentState.playbackProgramme(iptv, programme)
+                    mainContentState.playbackProgramme(
+                        iptv,
+                        programme,
+                        epgList.catchupSource(iptv),
+                    )
                 },
             )
         }

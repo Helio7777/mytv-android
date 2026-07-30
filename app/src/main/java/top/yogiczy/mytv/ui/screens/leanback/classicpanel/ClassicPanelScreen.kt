@@ -31,6 +31,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import top.yogiczy.mytv.data.entities.Epg
 import top.yogiczy.mytv.data.entities.EpgList
+import top.yogiczy.mytv.data.entities.EpgList.Companion.catchupSource
 import top.yogiczy.mytv.data.entities.EpgList.Companion.findByChannel
 import top.yogiczy.mytv.data.entities.EpgProgramme
 import top.yogiczy.mytv.data.entities.EpgProgrammeList
@@ -222,7 +223,9 @@ private fun LeanbackClassicPanelScreenContent(
         LeanbackVisible({ epgListVisible }) {
             LeanbackClassicPanelEpgList(
                 epgProvider = { epgListProvider().findByChannel(focusedIptv) },
-                playbackSupportedProvider = { focusedIptv.catchupSource.isNotEmpty() },
+                playbackSupportedProvider = {
+                    epgListProvider().catchupSource(focusedIptv).isNotEmpty()
+                },
                 onProgrammeSelected = { onProgrammePlayback(focusedIptv, it) },
                 exitFocusRequesterProvider = { focusedIptvFocusRequester },
                 onUserAction = onUserAction,

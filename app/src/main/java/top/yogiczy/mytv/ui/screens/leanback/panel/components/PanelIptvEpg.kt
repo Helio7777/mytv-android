@@ -60,7 +60,7 @@ fun LeanbackPanelIptvEpgDialog(
     if (showDialogProvider()) {
         val iptv = iptvProvider()
         val epg = epgProvider()
-        val playbackSupported = iptv.catchupSource.isNotEmpty()
+        val playbackSupported = epg.catchupSource.ifBlank { iptv.catchupSource }.isNotEmpty()
 
         AlertDialog(
             modifier = modifier,

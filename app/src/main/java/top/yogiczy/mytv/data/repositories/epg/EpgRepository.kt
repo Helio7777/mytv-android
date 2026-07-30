@@ -38,7 +38,7 @@ import java.util.Locale
  * 只用这两个只读接口，apk 的鉴权（/aaa/ 下）和升级（/upgrade/ 下）通道一概不碰——被下发
  * 恶意代码的是那两条链路。
  */
-class EpgRepository : FileCacheRepository("epg.json") {
+class EpgRepository : FileCacheRepository("epg-v2.json") {
     private val log = Logger.create(javaClass.simpleName)
 
     private val json = Json {
@@ -109,12 +109,12 @@ class EpgRepository : FileCacheRepository("epg.json") {
     }
 
     /**
-     * 频道 keyID -> 频道名
+     * 频道 keyID -> 实时频道信息
      *
      * 节目单里的 channelID 就是这里的 keyID。不能用 channelNo 对，服务端的频道号跟 apk
      * 里那份 assets 快照早就对不上了（比如 21 号在快照里是 CGTN，服务端现在是中国教育-1）。
      */
-    private suspend fun fetchChannelNames(): Map<Long, String> {
+    private suspend fun fetchChannels(): Map<Long, ChannelItem> {
         val text = post(Constants.EPG_CHANNEL_LIST_PATH, requestBody())
         val response = json.decodeFromString<ChannelListResponse>(text)
 
@@ -124,7 +124,7 @@ class EpgRepository : FileCacheRepository("epg.json") {
 
         return (response.data?.channelList ?: emptyList())
             .filter { it.name.isNotBlank() }
-            .associate { it.keyID to it.name }
+            .associateBy { it.keyID }
     }
 
     /**
@@ -146,7 +146,7 @@ class EpgRepository : FileCacheRepository("epg.json") {
 
     private suspend fun fetchEpgList(): EpgList = withContext(Dispatchers.Default) {
         val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val channelNames = fetchChannelNames()
+        val channels = fetchChannels()
         val bills = fetchBills(date)
 
         val dateTimeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
@@ -158,7 +158,7 @@ class EpgRepository : FileCacheRepository("epg.json") {
         val epgList = bills
             .groupBy { it.channelID }
             .mapNotNull { (channelId, channelBills) ->
-                val name = channelNames[channelId] ?: return@mapNotNull null
+                val channel = channels[channelId] ?: return@mapNotNull null
 
                 val programmes = channelBills
                     .mapNotNull { bill ->
@@ -176,7 +176,11 @@ class EpgRepository : FileCacheRepository("epg.json") {
                     .sortedBy { it.startAt }
 
                 if (programmes.isEmpty()) null
-                else Epg(channel = name, programmes = EpgProgrammeList(programmes))
+                else Epg(
+                    channel = channel.name,
+                    programmes = EpgProgrammeList(programmes),
+                    catchupSource = channel.ruAddress.orEmpty(),
+                )
             }
 
         log.i("解析节目单完成，共${epgList.size}个频道")
@@ -231,6 +235,7 @@ class EpgRepository : FileCacheRepository("epg.json") {
     private data class ChannelItem(
         val keyID: Long = 0,
         val name: String = "",
+        val ruAddress: String? = null,
     )
 
     @Serializable

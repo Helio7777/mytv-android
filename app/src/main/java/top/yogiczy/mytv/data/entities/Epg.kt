@@ -17,6 +17,11 @@ data class Epg(
      * 节目列表
      */
     val programmes: EpgProgrammeList = EpgProgrammeList(),
+
+    /**
+     * channelListVer 实时下发的回看地址前缀
+     */
+    val catchupSource: String = "",
 ) {
     companion object {
         /**

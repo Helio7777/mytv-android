@@ -37,7 +37,7 @@ object Constants {
     const val EPG_SERVICE_BASE_URL = "http://yd-live.hnnrtv.com:32766"
 
     /**
-     * 节目单 频道列表接口（拿 keyID -> 频道名）
+     * 节目单频道列表接口（拿 keyID、频道名和实时回看地址）
      */
     const val EPG_CHANNEL_LIST_PATH = "/live/channelListVer"
 

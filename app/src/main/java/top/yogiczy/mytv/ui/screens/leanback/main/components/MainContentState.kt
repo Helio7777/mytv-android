@@ -42,6 +42,7 @@ class LeanbackMainContentState(
      */
     private var _currentPlaybackProgramme by mutableStateOf<EpgProgramme?>(null)
     val currentPlaybackProgramme get() = _currentPlaybackProgramme
+    private var currentPlaybackSource = ""
 
     val isPlayback get() = _currentPlaybackProgramme != null
 
@@ -111,7 +112,9 @@ class LeanbackMainContentState(
 
         videoPlayerState.onCutoff {
             val programme = _currentPlaybackProgramme
-            if (programme != null) playbackProgramme(_currentIptv, programme)
+            if (programme != null) {
+                playbackProgramme(_currentIptv, programme, currentPlaybackSource)
+            }
             else changeCurrentIptv(_currentIptv, _currentIptvUrlIdx)
         }
 
@@ -150,6 +153,7 @@ class LeanbackMainContentState(
 
         _isTempPanelVisible = true
         _currentPlaybackProgramme = null
+        currentPlaybackSource = ""
 
         _currentIptv = iptv
         SP.iptvLastIptvIdx = iptvGroupList.iptvIdx(_currentIptv)
@@ -172,8 +176,12 @@ class LeanbackMainContentState(
     /**
      * 当前频道是否支持回看
      */
-    fun canPlayback(iptv: Iptv, programme: EpgProgramme): Boolean {
-        return iptv.catchupSource.isNotEmpty()
+    fun canPlayback(
+        iptv: Iptv,
+        programme: EpgProgramme,
+        catchupSource: String = iptv.catchupSource,
+    ): Boolean {
+        return catchupSource.isNotEmpty()
             && programme.args.isNotEmpty()
             && programme.isEnded()
     }
@@ -183,8 +191,13 @@ class LeanbackMainContentState(
      *
      * 地址拼法与原 apk Channel.playChannelBill 一致：ruAddress + 节目的 args。
      */
-    fun playbackProgramme(iptv: Iptv, programme: EpgProgramme) {
-        if (!canPlayback(iptv, programme)) {
+    fun playbackProgramme(
+        iptv: Iptv,
+        programme: EpgProgramme,
+        catchupSource: String = iptv.catchupSource,
+    ) {
+        val resolvedCatchupSource = catchupSource.ifBlank { iptv.catchupSource }
+        if (!canPlayback(iptv, programme, resolvedCatchupSource)) {
             LeanbackToastState.I.showToast("当前节目不支持回看")
             return
         }
@@ -202,8 +215,9 @@ class LeanbackMainContentState(
         }
 
         _currentPlaybackProgramme = programme
+        currentPlaybackSource = resolvedCatchupSource
 
-        val url = iptv.catchupSource + programme.args
+        val url = resolvedCatchupSource + programme.args
         log.d("回看${iptv.name} - ${programme.title}: $url")
 
         videoPlayerState.prepare(url)
@@ -216,6 +230,7 @@ class LeanbackMainContentState(
         if (!isPlayback) return
 
         _currentPlaybackProgramme = null
+        currentPlaybackSource = ""
         val url = _currentIptv.urlList[_currentIptvUrlIdx]
         log.d("返回直播${_currentIptv.name}: $url")
         videoPlayerState.prepare(url)
