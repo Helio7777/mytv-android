@@ -64,6 +64,7 @@ fun LeanbackClassicPanelScreen(
     onIptvFavoriteListVisibleChange: (Boolean) -> Unit = {},
     onIptvSelected: (Iptv) -> Unit = {},
     onIptvFavoriteToggle: (Iptv) -> Unit = {},
+    onProgrammePlayback: (Iptv, EpgProgramme) -> Unit = { _, _ -> },
     onClose: () -> Unit = {},
     autoCloseState: PanelAutoCloseState = rememberPanelAutoCloseState(
         timeout = Constants.UI_SCREEN_AUTO_CLOSE_DELAY,
@@ -89,6 +90,7 @@ fun LeanbackClassicPanelScreen(
             iptvFavoriteListVisibleProvider = iptvFavoriteListVisibleProvider,
             onIptvFavoriteListVisibleChange = onIptvFavoriteListVisibleChange,
             onIptvFavoriteToggle = onIptvFavoriteToggle,
+            onProgrammePlayback = onProgrammePlayback,
             onUserAction = { autoCloseState.active() },
         )
     }
@@ -137,6 +139,7 @@ private fun LeanbackClassicPanelScreenContent(
     iptvFavoriteListVisibleProvider: () -> Boolean = { false },
     onIptvFavoriteListVisibleChange: (Boolean) -> Unit = {},
     onIptvFavoriteToggle: (Iptv) -> Unit = {},
+    onProgrammePlayback: (Iptv, EpgProgramme) -> Unit = { _, _ -> },
     onUserAction: () -> Unit = {},
 ) {
     val iptvGroupList = iptvGroupListProvider()
@@ -218,6 +221,8 @@ private fun LeanbackClassicPanelScreenContent(
         LeanbackVisible({ epgListVisible }) {
             LeanbackClassicPanelEpgList(
                 epgProvider = { epgListProvider().findByChannel(focusedIptv) },
+                playbackSupportedProvider = { focusedIptv.catchupSource.isNotEmpty() },
+                onProgrammeSelected = { onProgrammePlayback(focusedIptv, it) },
                 exitFocusRequesterProvider = { focusedIptvFocusRequester },
                 onUserAction = onUserAction,
             )

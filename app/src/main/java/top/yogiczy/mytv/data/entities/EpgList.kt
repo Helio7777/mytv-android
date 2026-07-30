@@ -11,9 +11,7 @@ data class EpgList(
     companion object {
         fun EpgList.findByChannel(iptv: Iptv): Epg? {
             return firstOrNull { epg ->
-                epg.channel == iptv.channelName ||
-                    (iptv.channelNo.isNotBlank() && epg.channel == "chno:${iptv.channelNo}") ||
-                    ChannelNameMapping.isMatch(iptv.channelName, epg.channel)
+                ChannelNameMapping.isMatch(iptv.channelName, epg.channel)
             }
         }
 

@@ -23,6 +23,7 @@ import androidx.tv.foundation.lazy.list.itemsIndexed
 import androidx.tv.foundation.lazy.list.rememberTvLazyListState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import top.yogiczy.mytv.data.entities.EpgList
+import top.yogiczy.mytv.data.entities.EpgProgramme
 import top.yogiczy.mytv.data.entities.Iptv
 import top.yogiczy.mytv.data.entities.IptvGroupList
 import top.yogiczy.mytv.data.entities.IptvGroupList.Companion.iptvGroupIdx
@@ -40,6 +41,7 @@ fun LeanbackPanelIptvGroupList(
     showProgrammeProgressProvider: () -> Boolean = { false },
     onIptvSelected: (Iptv) -> Unit = {},
     onIptvFavoriteToggle: (Iptv) -> Unit = {},
+    onProgrammePlayback: (Iptv, EpgProgramme) -> Unit = { _, _ -> },
     onToFavorite: () -> Unit = {},
     onUserAction: () -> Unit = {},
 ) {
@@ -89,6 +91,7 @@ fun LeanbackPanelIptvGroupList(
                 showProgrammeProgressProvider = showProgrammeProgressProvider,
                 onIptvSelected = onIptvSelected,
                 onIptvFavoriteToggle = onIptvFavoriteToggle,
+                onProgrammePlayback = onProgrammePlayback,
                 onUserAction = onUserAction,
             )
         }

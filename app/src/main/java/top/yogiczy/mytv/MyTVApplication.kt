@@ -9,6 +9,7 @@ class MyTVApplication : Application() {
 
         UnsafeTrustManager.enableUnsafeTrustManager()
         AppGlobal.cacheDir = applicationContext.cacheDir
+        AppGlobal.resources = applicationContext.resources
         SP.init(applicationContext)
     }
 }

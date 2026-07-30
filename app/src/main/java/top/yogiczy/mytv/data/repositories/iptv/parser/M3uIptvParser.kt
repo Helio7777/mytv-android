@@ -22,6 +22,8 @@ class M3uIptvParser : IptvParser {
             val channelName = Regex("tvg-name=\"(.+?)\"").find(line)?.groupValues?.get(1) ?: name
             val channelNo = Regex("tvg-chno=\"(.+?)\"").find(line)?.groupValues?.get(1) ?: ""
             val groupName = Regex("group-title=\"(.+?)\"").find(line)?.groupValues?.get(1) ?: "其他"
+            val catchupSource =
+                Regex("catchup-source=\"(.+?)\"").find(line)?.groupValues?.get(1) ?: ""
 
             iptvList.add(
                 IptvResponseItem(
@@ -30,6 +32,7 @@ class M3uIptvParser : IptvParser {
                     channelNo = channelNo.trim(),
                     groupName = groupName.trim(),
                     url = lines[index + 1].trim(),
+                    catchupSource = catchupSource.trim(),
                 )
             )
         }
@@ -43,6 +46,9 @@ class M3uIptvParser : IptvParser {
                         channelName = nameEntry.value.first().channelName,
                         channelNo = nameEntry.value.first().channelNo,
                         urlList = nameEntry.value.map { it.url },
+                        catchupSource = nameEntry.value.firstOrNull {
+                            it.catchupSource.isNotEmpty()
+                        }?.catchupSource ?: "",
                     )
                 })
             )
@@ -55,5 +61,6 @@ class M3uIptvParser : IptvParser {
         val channelNo: String,
         val groupName: String,
         val url: String,
+        val catchupSource: String = "",
     )
 }

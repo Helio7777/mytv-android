@@ -1,5 +1,31 @@
 # 更新日志
 
+## [Unreleased] - 移植 IPTV.V4.1.8Z-92.apk
+
+原 apk 的鉴权与升级通道已被证实会下发恶意代码，本次把它的直播源和节目单搬进本项目，
+只保留那两条链路之外的只读接口。
+
+### 新增
+
+- 内置直播源：从 apk `assets/channelData.json` 提取的 106 条播放地址（105 个频道，
+  "欢腾购物"两路合并为多线路），随包发布，启动时直接读 `res/raw/live`，不联网
+- 节目单改用 apk 自己的接口：`/live/channelListVer` + `/live/getChannelBillByDate`，
+  一次请求拿回当天全部频道节目单，明文 json POST、无需 token
+- 回看：节目单里已播完的节目可直接回看，地址 = 频道 `ruAddress` + 节目 `args`，
+  与原 apk `Channel.playChannelBill` 一致；返回键退回直播
+- 提取脚本 `tools/extract_apk_channels.py`，可从 apk assets 重新生成直播源
+
+### 移除
+
+- mytv 原有的 xmltv/json 节目单（xml、xml.gz、json 四个 fetcher 及其解析）
+- 自定义节目单地址设置（应用内、设置网页、HTTP 接口）
+- 空壳的 `/epg.json` 端点
+
+### 修复
+
+- `节目单启用`开关此前不生效，关闭后仍会拉取节目单
+- 内置直播源此前经本机 http 服务获取，与服务启动存在竞态，首次启动会重试
+
 ## [1.4.4] - 2024-08-15
 
 ### 优化

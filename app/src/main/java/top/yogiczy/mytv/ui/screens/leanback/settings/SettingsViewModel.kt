@@ -146,28 +146,12 @@ class LeanbackSettingsViewModel : ViewModel() {
             SP.epgEnable = value
         }
 
-    private var _epgXmlUrl by mutableStateOf(SP.epgXmlUrl)
-    var epgXmlUrl: String
-        get() = _epgXmlUrl
-        set(value) {
-            _epgXmlUrl = value
-            SP.epgXmlUrl = value
-        }
-
     private var _epgRefreshTimeThreshold by mutableIntStateOf(SP.epgRefreshTimeThreshold)
     var epgRefreshTimeThreshold: Int
         get() = _epgRefreshTimeThreshold
         set(value) {
             _epgRefreshTimeThreshold = value
             SP.epgRefreshTimeThreshold = value
-        }
-
-    private var _epgXmlUrlHistoryList by mutableStateOf(SP.epgXmlUrlHistoryList)
-    var epgXmlUrlHistoryList: Set<String>
-        get() = _epgXmlUrlHistoryList
-        set(value) {
-            _epgXmlUrlHistoryList = value
-            SP.epgXmlUrlHistoryList = value
         }
 
     private var _uiShowEpgProgrammeProgress by mutableStateOf(SP.uiShowEpgProgrammeProgress)

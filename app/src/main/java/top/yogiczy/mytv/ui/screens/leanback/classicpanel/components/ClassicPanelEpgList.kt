@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +43,7 @@ import androidx.tv.material3.ListItemDefaults
 import kotlinx.coroutines.flow.distinctUntilChanged
 import top.yogiczy.mytv.data.entities.Epg
 import top.yogiczy.mytv.data.entities.EpgProgramme
+import top.yogiczy.mytv.data.entities.EpgProgramme.Companion.isEnded
 import top.yogiczy.mytv.data.entities.EpgProgramme.Companion.isLive
 import top.yogiczy.mytv.data.entities.EpgProgrammeList
 import top.yogiczy.mytv.ui.theme.LeanbackTheme
@@ -55,6 +57,8 @@ import kotlin.math.max
 fun LeanbackClassicPanelEpgList(
     modifier: Modifier = Modifier,
     epgProvider: () -> Epg? = { Epg() },
+    playbackSupportedProvider: () -> Boolean = { false },
+    onProgrammeSelected: (EpgProgramme) -> Unit = {},
     exitFocusRequesterProvider: () -> FocusRequester = { FocusRequester.Default },
     onUserAction: () -> Unit = {},
 ) {
@@ -107,6 +111,8 @@ fun LeanbackClassicPanelEpgList(
                 items(programmes) { programme ->
                     LeanbackClassicPanelEpgItem(
                         epgProgrammeProvider = { programme },
+                        playbackSupportedProvider = playbackSupportedProvider,
+                        onSelected = { onProgrammeSelected(programme) },
                     )
                 }
             }
@@ -139,9 +145,16 @@ fun LeanbackClassicPanelEpgList(
 private fun LeanbackClassicPanelEpgItem(
     modifier: Modifier = Modifier,
     epgProgrammeProvider: () -> EpgProgramme = { EpgProgramme() },
+    playbackSupportedProvider: () -> Boolean = { false },
+    onSelected: () -> Unit = {},
 ) {
     val programme = epgProgrammeProvider()
     val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+
+    // 回看：频道有回看地址 + 节目带 args + 节目已经播完
+    val canPlayback = playbackSupportedProvider()
+        && programme.args.isNotEmpty()
+        && programme.isEnded()
 
     val focusRequester = remember { FocusRequester() }
     var isFocused by remember { mutableStateOf(false) }
@@ -158,7 +171,8 @@ private fun LeanbackClassicPanelEpgItem(
                 }
                 .handleLeanbackKeyEvents(
                     onSelect = {
-                        focusRequester.requestFocus()
+                        if (!isFocused) focusRequester.requestFocus()
+                        else if (canPlayback) onSelected()
                     },
                 ),
             colors = ListItemDefaults.colors(
@@ -168,7 +182,7 @@ private fun LeanbackClassicPanelEpgItem(
                 ),
             ),
             selected = programme.isLive(),
-            onClick = { },
+            onClick = { if (canPlayback) onSelected() },
             headlineContent = {
                 Text(
                     text = programme.title,
@@ -187,6 +201,8 @@ private fun LeanbackClassicPanelEpgItem(
             trailingContent = {
                 if (programme.isLive()) {
                     Icon(Icons.Default.PlayArrow, contentDescription = "playing")
+                } else if (canPlayback) {
+                    Icon(Icons.Default.Replay, contentDescription = "playback")
                 }
             },
         )

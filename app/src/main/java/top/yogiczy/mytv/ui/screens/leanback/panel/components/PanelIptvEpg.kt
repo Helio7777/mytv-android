@@ -3,6 +3,7 @@ package top.yogiczy.mytv.ui.screens.leanback.panel.components
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -31,6 +32,7 @@ import androidx.tv.material3.ListItemDefaults
 import kotlinx.coroutines.flow.distinctUntilChanged
 import top.yogiczy.mytv.data.entities.Epg
 import top.yogiczy.mytv.data.entities.EpgProgramme
+import top.yogiczy.mytv.data.entities.EpgProgramme.Companion.isEnded
 import top.yogiczy.mytv.data.entities.EpgProgramme.Companion.isLive
 import top.yogiczy.mytv.data.entities.EpgProgrammeList
 import top.yogiczy.mytv.data.entities.Iptv
@@ -47,16 +49,20 @@ fun LeanbackPanelIptvEpgDialog(
     onDismissRequest: () -> Unit = {},
     iptvProvider: () -> Iptv = { Iptv() },
     epgProvider: () -> Epg = { Epg() },
+    onProgrammePlayback: (Iptv, EpgProgramme) -> Unit = { _, _ -> },
     onUserAction: () -> Unit = {}
 ) {
     if (showDialogProvider()) {
         val iptv = iptvProvider()
         val epg = epgProvider()
+        val playbackSupported = iptv.catchupSource.isNotEmpty()
 
         AlertDialog(
             modifier = modifier,
             onDismissRequest = onDismissRequest,
-            confirmButton = { Text(text = "左右切换频道") },
+            confirmButton = {
+                Text(text = if (playbackSupported) "左右切换频道；选中已播完的节目可回看" else "左右切换频道")
+            },
             title = { Text(iptv.channelName) },
             text = {
                 val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -80,6 +86,10 @@ fun LeanbackPanelIptvEpgDialog(
                             var isFocused by remember { mutableStateOf(false) }
                             val focusRequester = remember { FocusRequester() }
 
+                            val canPlayback = playbackSupported
+                                && programme.args.isNotEmpty()
+                                && programme.isEnded()
+
                             LaunchedEffect(Unit) {
                                 if (programme.isLive() && !hasFocused) {
                                     hasFocused = true
@@ -96,7 +106,12 @@ fun LeanbackPanelIptvEpgDialog(
                                         .focusRequester(focusRequester)
                                         .onFocusChanged { isFocused = it.isFocused || it.hasFocus }
                                         .handleLeanbackKeyEvents(
-                                            onSelect = { focusRequester.requestFocus() },
+                                            onSelect = {
+                                                if (!isFocused) focusRequester.requestFocus()
+                                                else if (canPlayback) {
+                                                    onProgrammePlayback(iptv, programme)
+                                                }
+                                            },
                                         ),
                                     colors = ListItemDefaults.colors(
                                         containerColor = Color.Transparent,
@@ -104,7 +119,9 @@ fun LeanbackPanelIptvEpgDialog(
                                         selectedContainerColor = Color.Transparent,
                                     ),
                                     selected = programme.isLive(),
-                                    onClick = { },
+                                    onClick = {
+                                        if (canPlayback) onProgrammePlayback(iptv, programme)
+                                    },
                                     headlineContent = {
                                         Text(
                                             text = programme.title,
@@ -125,6 +142,11 @@ fun LeanbackPanelIptvEpgDialog(
                                             Icon(
                                                 Icons.Default.PlayArrow,
                                                 contentDescription = "playing",
+                                            )
+                                        } else if (canPlayback) {
+                                            Icon(
+                                                Icons.Default.Replay,
+                                                contentDescription = "playback",
                                             )
                                         }
                                     },

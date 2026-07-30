@@ -75,14 +75,8 @@ object SP {
         /** 启用节目单 */
         EPG_ENABLE,
 
-        /** 节目单 xml url */
-        EPG_XML_URL,
-
         /** 节目单刷新时间阈值（小时） */
         EPG_REFRESH_TIME_THRESHOLD,
-
-        /** 节目单历史列表 */
-        EPG_XML_URL_HISTORY_LIST,
 
         /** ==================== 界面 ==================== */
         /** 显示节目进度 */
@@ -209,20 +203,10 @@ object SP {
         get() = sp.getBoolean(KEY.EPG_ENABLE.name, true)
         set(value) = sp.edit().putBoolean(KEY.EPG_ENABLE.name, value).apply()
 
-    /** 节目单 xml url */
-    var epgXmlUrl: String
-        get() = (sp.getString(KEY.EPG_XML_URL.name, "") ?: "").ifBlank { Constants.EPG_XML_URL }
-        set(value) = sp.edit().putString(KEY.EPG_XML_URL.name, value).apply()
-
     /** 节目单刷新时间阈值（小时） */
     var epgRefreshTimeThreshold: Int
         get() = sp.getInt(KEY.EPG_REFRESH_TIME_THRESHOLD.name, Constants.EPG_REFRESH_TIME_THRESHOLD)
         set(value) = sp.edit().putInt(KEY.EPG_REFRESH_TIME_THRESHOLD.name, value).apply()
-
-    /** 节目单历史列表 */
-    var epgXmlUrlHistoryList: Set<String>
-        get() = sp.getStringSet(KEY.EPG_XML_URL_HISTORY_LIST.name, emptySet()) ?: emptySet()
-        set(value) = sp.edit().putStringSet(KEY.EPG_XML_URL_HISTORY_LIST.name, value).apply()
 
     /** ==================== 界面 ==================== */
     /** 显示节目进度 */

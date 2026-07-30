@@ -4,12 +4,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import top.yogiczy.mytv.AppGlobal
+import top.yogiczy.mytv.R
 import top.yogiczy.mytv.data.entities.Iptv
 import top.yogiczy.mytv.data.entities.IptvGroup
 import top.yogiczy.mytv.data.entities.IptvGroupList
 import top.yogiczy.mytv.data.entities.IptvList
 import top.yogiczy.mytv.data.repositories.FileCacheRepository
 import top.yogiczy.mytv.data.repositories.iptv.parser.IptvParser
+import top.yogiczy.mytv.data.utils.Constants
 import top.yogiczy.mytv.utils.Logger
 
 /**
@@ -17,6 +20,18 @@ import top.yogiczy.mytv.utils.Logger
  */
 class IptvRepository : FileCacheRepository("iptv.txt") {
     private val log = Logger.create(javaClass.simpleName)
+
+    /**
+     * 读取内置直播源（从 IPTV.V4.1.8Z-92.apk 的 assets/channelData.json 提取）
+     *
+     * 直接读 raw 资源，不走网络也不落缓存：内置源随 apk 一起发布，既不需要等本地
+     * http 服务起来，也不会因为缓存过期而去连任何服务器。
+     */
+    private suspend fun readBuiltInSource() = withContext(Dispatchers.IO) {
+        log.d("读取内置直播源")
+
+        AppGlobal.resources.openRawResource(R.raw.live).bufferedReader().use { it.readText() }
+    }
 
     /**
      * 获取远程直播源数据
@@ -57,8 +72,10 @@ class IptvRepository : FileCacheRepository("iptv.txt") {
         simplify: Boolean = false,
     ): IptvGroupList {
         try {
-            val sourceData = getOrRefresh(cacheTime) {
-                fetchSource(sourceUrl)
+            val sourceData = if (sourceUrl == Constants.IPTV_SOURCE_URL) {
+                readBuiltInSource()
+            } else {
+                getOrRefresh(cacheTime) { fetchSource(sourceUrl) }
             }
 
             val parser = IptvParser.instances.first { it.isSupport(sourceUrl, sourceData) }

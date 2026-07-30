@@ -107,7 +107,10 @@ fun LeanbackMainContent(
             else if (mainContentState.isSettingsVisible) mainContentState.isSettingsVisible = false
             else if (mainContentState.isQuickPanelVisible) mainContentState.isQuickPanelVisible =
                 false
-            else onBackPressed()
+            else if (mainContentState.isPlayback) {
+                mainContentState.backToLive()
+                LeanbackToastState.I.showToast("已返回直播")
+            } else onBackPressed()
         },
     ) {
         LeanbackVideoScreen(
@@ -242,6 +245,9 @@ fun LeanbackMainContent(
                     onIptvFavoriteListVisibleChange = {
                         settingsViewModel.iptvChannelFavoriteListVisible = it
                     },
+                    onProgrammePlayback = { iptv, programme ->
+                        mainContentState.playbackProgramme(iptv, programme)
+                    },
                     onClose = { mainContentState.isPanelVisible = false },
                 )
             }
@@ -270,7 +276,10 @@ fun LeanbackMainContent(
                         settingsViewModel.iptvChannelFavoriteListVisible = it
                     },
                     onClose = { mainContentState.isPanelVisible = false },
-                    iptvFavoriteEnableProvider = { settingsViewModel.iptvChannelFavoriteEnable }
+                    iptvFavoriteEnableProvider = { settingsViewModel.iptvChannelFavoriteEnable },
+                    onProgrammePlayback = { iptv, programme ->
+                        mainContentState.playbackProgramme(iptv, programme)
+                    },
                 )
             }
         }

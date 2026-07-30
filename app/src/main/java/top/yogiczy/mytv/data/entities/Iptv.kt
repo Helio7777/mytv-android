@@ -26,6 +26,14 @@ data class Iptv(
      * 播放地址
      */
     val urlList: List<String> = emptyList(),
+
+    /**
+     * 回看地址前缀（apk 里的 ruAddress，已经以 playseek= 结尾）
+     *
+     * 回看地址 = catchupSource + 节目的 args（形如 20260730000000-20260730010000），
+     * 与原 apk Channel.playChannelBill 的拼法一致。为空表示该频道不支持回看。
+     */
+    val catchupSource: String = "",
 ) {
     companion object {
         val EXAMPLE = Iptv(

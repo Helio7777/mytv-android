@@ -66,27 +66,20 @@ class LeanbackMainViewModel : ViewModel() {
     }
 
     private suspend fun refreshEpg() {
+        if (!SP.epgEnable) return
         if (_uiState.value is LeanbackMainUiState.Ready) {
-            val iptvGroupList = (_uiState.value as LeanbackMainUiState.Ready).iptvGroupList
-
             flow {
                 emit(
                     epgRepository.getEpgList(
-                        xmlUrl = SP.epgXmlUrl,
-                        filteredChannels = iptvGroupList.iptvList.map { it.channelName },
                         refreshTimeThreshold = SP.epgRefreshTimeThreshold,
                     )
                 )
             }
                 .retry(Constants.HTTP_RETRY_COUNT) { delay(Constants.HTTP_RETRY_INTERVAL); true }
-                .catch {
-                    emit(EpgList())
-                    SP.epgXmlUrlHistoryList -= SP.epgXmlUrl
-                }
+                .catch { emit(EpgList()) }
                 .map { epgList ->
                     _uiState.value =
                         (_uiState.value as LeanbackMainUiState.Ready).copy(epgList = epgList)
-                    SP.epgXmlUrlHistoryList += SP.epgXmlUrl
                 }
                 .collect()
         }

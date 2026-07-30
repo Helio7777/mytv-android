@@ -1,171 +1,171 @@
 package top.yogiczy.mytv.data.repositories.epg
 
-import android.util.Xml
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.xmlpull.v1.XmlPullParser
+import okhttp3.RequestBody.Companion.toRequestBody
 import top.yogiczy.mytv.data.entities.Epg
 import top.yogiczy.mytv.data.entities.EpgList
 import top.yogiczy.mytv.data.entities.EpgProgramme
 import top.yogiczy.mytv.data.entities.EpgProgrammeList
 import top.yogiczy.mytv.data.repositories.FileCacheRepository
-import top.yogiczy.mytv.data.repositories.epg.fetcher.EpgFetcher
+import top.yogiczy.mytv.data.utils.Constants
 import top.yogiczy.mytv.utils.Logger
-import java.io.StringReader
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 /**
  * 节目单获取
+ *
+ * 用的是 IPTV.V4.1.8Z-92.apk 自己那套接口，不再走 xmltv：
+ *   POST /live/channelListVer      拿 keyID -> 频道名，节目单是按 keyID 下发的
+ *   POST /live/getChannelBillByDate 一次拿回当天所有频道的节目单
+ *
+ * 两个接口都是明文 json POST，不需要 token，请求体就是 apk 里 UserInfo.toMap() 那一坨
+ * 设备信息（服务端并不校验，原样带上只是为了跟原客户端保持一致）。
+ *
+ * 只用这两个只读接口，apk 的鉴权（/aaa/*）和升级（/upgrade/*）通道一概不碰——被下发
+ * 恶意代码的是那两条链路。
  */
 class EpgRepository : FileCacheRepository("epg.json") {
     private val log = Logger.create(javaClass.simpleName)
-    private val epgXmlRepository = EpgXmlRepository()
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        coerceInputValues = true
+    }
+
+    private val client by lazy { OkHttpClient() }
 
     /**
-     * 解析节目单xml
+     * apk UserInfo.toMap() 的等价请求体
      */
-    private suspend fun parseFromXml(
-        xmlString: String,
-        filteredChannels: List<String> = emptyList(),
-    ) = withContext(Dispatchers.Default) {
-        val parser: XmlPullParser = Xml.newPullParser()
-        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        parser.setInput(StringReader(xmlString))
+    private fun requestBody(extra: Map<String, String> = emptyMap()): String {
+        val base = linkedMapOf(
+            "tokenCode" to "",
+            "appKey" to "",
+            "userName" to "",
+            "mac" to "",
+            "deviceType" to Constants.EPG_DEVICE_TYPE,
+            "brand" to Build.MANUFACTURER.orEmpty(),
+            "model" to Build.MODEL.orEmpty(),
+            "siteCode" to Constants.EPG_SITE_CODE,
+            "groupingID" to "",
+            "boxType" to Constants.EPG_BOX_TYPE,
+            "terminalNo" to "",
+            "inList" to "",
+            "status" to "",
+            "cdn" to "1",
+            "packageName" to Constants.EPG_PACKAGE_NAME,
+            "version" to Constants.EPG_VERSION_CODE,
+            "versionName" to Constants.EPG_VERSION_NAME,
+            "vermd5" to "",
+            "epgGroup" to "",
+        )
+        base.putAll(extra)
+        return json.encodeToString<Map<String, String>>(base.toMap())
+    }
 
-        val epgMap = mutableMapOf<String, Epg>()
+    private suspend fun post(path: String, body: String): String = withContext(Dispatchers.IO) {
+        val url = Constants.EPG_SERVICE_BASE_URL + path
+        log.d("请求节目单接口: $url")
 
-        var eventType = parser.eventType
-        while (eventType != XmlPullParser.END_DOCUMENT) {
-            when (eventType) {
-                XmlPullParser.START_TAG -> {
-                    if (parser.name == "channel") {
-                        val channelId = parser.getAttributeValue(null, "id")
-                        parser.nextTag()
-                        val channelName = parser.nextText()
+        val request = Request.Builder()
+            .url(url)
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
 
-                        epgMap[channelId] = Epg(channelName, EpgProgrammeList())
-                    } else if (parser.name == "programme") {
-                        val channelId = parser.getAttributeValue(null, "channel")
-                        val startTime = parser.getAttributeValue(null, "start")
-                        val stopTime = parser.getAttributeValue(null, "stop")
-                        parser.nextTag()
-                        val title = parser.nextText()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw Exception("请求失败: ${response.code}")
+            response.body?.string() ?: throw Exception("响应为空")
+        }
+    }
 
-                        fun parseTime(time: String): Long {
-                            if (time.length < 14) return 0
+    /**
+     * 频道 keyID -> 频道名
+     *
+     * 节目单里的 channelID 就是这里的 keyID。不能用 channelNo 对，服务端的频道号跟 apk
+     * 里那份 assets 快照早就对不上了（比如 21 号在快照里是 CGTN，服务端现在是中国教育-1）。
+     */
+    private suspend fun fetchChannelNames(): Map<Long, String> {
+        val text = post(Constants.EPG_CHANNEL_LIST_PATH, requestBody())
+        val response = json.decodeFromString<ChannelListResponse>(text)
 
-                            return SimpleDateFormat("yyyyMMddHHmmss Z", Locale.getDefault()).parse(
-                                time
-                            )?.time ?: 0
-                        }
+        if (response.rtCode != RT_CODE_SUCCESS) {
+            throw Exception("获取频道列表失败: ${response.rtCode} ${response.reason.orEmpty()}")
+        }
 
-                        if (epgMap.containsKey(channelId)) {
-                            epgMap[channelId] = epgMap[channelId]!!.copy(
-                                programmes = EpgProgrammeList(
-                                    epgMap[channelId]!!.programmes + listOf(
-                                        EpgProgramme(
-                                            startAt = parseTime(startTime),
-                                            endAt = parseTime(stopTime),
-                                            title = title,
-                                        )
-                                    )
-                                )
-                            )
-                        }
+        return (response.data?.channelList ?: emptyList())
+            .filter { it.name.isNotBlank() }
+            .associate { it.keyID to it.name }
+    }
+
+    /**
+     * 当天所有频道的节目单
+     */
+    private suspend fun fetchBills(date: String): List<BillItem> {
+        val text = post(
+            Constants.EPG_BILL_BY_DATE_PATH,
+            requestBody(mapOf("curDate" to date)),
+        )
+        val response = json.decodeFromString<BillResponse>(text)
+
+        if (response.rtCode != RT_CODE_SUCCESS) {
+            throw Exception("获取节目单失败: ${response.rtCode} ${response.reason.orEmpty()}")
+        }
+
+        return response.data?.billList ?: emptyList()
+    }
+
+    private suspend fun fetchEpgList(): EpgList = withContext(Dispatchers.Default) {
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val channelNames = fetchChannelNames()
+        val bills = fetchBills(date)
+
+        val dateTimeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+        fun parseTime(text: String?): Long {
+            if (text.isNullOrBlank()) return 0
+            return runCatching { dateTimeFormat.parse(text)?.time ?: 0L }.getOrDefault(0L)
+        }
+
+        val epgList = bills
+            .groupBy { it.channelID }
+            .mapNotNull { (channelId, channelBills) ->
+                val name = channelNames[channelId] ?: return@mapNotNull null
+
+                val programmes = channelBills
+                    .mapNotNull { bill ->
+                        val startAt = parseTime(bill.startDate)
+                        val endAt = parseTime(bill.endDate)
+                        if (startAt <= 0 || endAt <= startAt) return@mapNotNull null
+
+                        EpgProgramme(
+                            startAt = startAt,
+                            endAt = endAt,
+                            title = bill.name.orEmpty(),
+                            args = bill.args.orEmpty(),
+                        )
                     }
-                }
-            }
-            eventType = parser.next()
-        }
+                    .sortedBy { it.startAt }
 
-        log.i("解析节目单完成，共${epgMap.size}个频道")
-        return@withContext EpgList(epgMap.values.toList())
-    }
-
-    @Serializable
-    private data class JsonProgramme(
-        val programName: String = "",
-        val startTime: String = "",
-        val endTime: String = "",
-    )
-
-    @Serializable
-    private data class JsonChannel(
-        val channelName: String = "",
-        val programs: List<JsonProgramme> = emptyList(),
-    )
-
-    private suspend fun parseFromJson(
-        jsonString: String,
-        filteredChannels: List<String> = emptyList(),
-    ) = withContext(Dispatchers.Default) {
-        val channels: List<JsonChannel> = try {
-            Json.decodeFromString(jsonString)
-        } catch (_: Exception) {
-            try {
-                val wrapper = Json.decodeFromString<Map<String, Any>>(jsonString)
-                val data = wrapper["data"] ?: wrapper["result"]
-                if (data is List<*>) {
-                    Json.decodeFromString(Json.encodeToString(data))
-                } else emptyList()
-            } catch (_: Exception) {
-                emptyList()
-            }
-        }
-
-        val epgList = channels.map { channel ->
-                Epg(
-                    channel = channel.channelName,
-                    programmes = EpgProgrammeList(
-                        channel.programs.mapNotNull { programme ->
-                            val format = SimpleDateFormat("yyyyMMddHHmmss", Locale.getDefault())
-                            val startAt = try {
-                                format.parse(programme.startTime)?.time ?: 0
-                            } catch (_: Exception) { 0L }
-                            val endAt = try {
-                                format.parse(programme.endTime)?.time ?: 0
-                            } catch (_: Exception) { 0L }
-
-                            if (startAt > 0 && endAt > 0) {
-                                EpgProgramme(
-                                    startAt = startAt,
-                                    endAt = endAt,
-                                    title = programme.programName,
-                                )
-                            } else null
-                        }
-                    )
-                )
+                if (programmes.isEmpty()) null
+                else Epg(channel = name, programmes = EpgProgrammeList(programmes))
             }
 
-        log.i("解析JSON节目单完成，共${epgList.size}个频道")
-        return@withContext EpgList(epgList)
+        log.i("解析节目单完成，共${epgList.size}个频道")
+        EpgList(epgList)
     }
 
-    private suspend fun parseEpgData(
-        data: String,
-        filteredChannels: List<String> = emptyList(),
-    ) = withContext(Dispatchers.Default) {
-        val trimmed = data.trim()
-        if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-            parseFromJson(trimmed, filteredChannels)
-        } else {
-            parseFromXml(trimmed, filteredChannels)
-        }
-    }
-
-    suspend fun getEpgList(
-        xmlUrl: String,
-        filteredChannels: List<String> = emptyList(),
-        refreshTimeThreshold: Int,
-    ) = withContext(Dispatchers.Default) {
+    suspend fun getEpgList(refreshTimeThreshold: Int) = withContext(Dispatchers.Default) {
         try {
             if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < refreshTimeThreshold) {
                 log.d("未到时间点，不刷新节目单")
@@ -174,57 +174,61 @@ class EpgRepository : FileCacheRepository("epg.json") {
 
             val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
 
-            val xmlJson = getOrRefresh({ lastModified, _ ->
+            // 节目单按天下发，同一天内复用缓存
+            val cached = getOrRefresh({ lastModified, _ ->
                 dateFormat.format(System.currentTimeMillis()) != dateFormat.format(lastModified)
             }) {
-                val epgData = epgXmlRepository.getEpgXml(xmlUrl)
-                Json.encodeToString(parseEpgData(epgData, filteredChannels).value)
+                Json.encodeToString(fetchEpgList().value)
             }
 
-            EpgList(Json.decodeFromString<List<Epg>>(xmlJson))
+            EpgList(Json.decodeFromString<List<Epg>>(cached))
         } catch (ex: Exception) {
             log.e("获取节目单失败", ex)
             throw Exception(ex)
         }
     }
-}
 
-/**
- * 节目单xml获取
- */
-private class EpgXmlRepository : FileCacheRepository("epg.xml") {
-    private val log = Logger.create(javaClass.simpleName)
-
-    /**
-     * 获取远程xml
-     */
-    private suspend fun fetchXml(url: String): String = withContext(Dispatchers.IO) {
-        log.d("获取远程节目单xml: $url")
-
-        val client = OkHttpClient()
-        val request = Request.Builder().url(url).build()
-
-        try {
-            with(client.newCall(request).execute()) {
-                if (!isSuccessful) {
-                    throw Exception("获取远程节目单xml失败: $code")
-                }
-
-                val fetcher = EpgFetcher.instances.first { it.isSupport(url) }
-
-                return@with fetcher.fetch(this)
-            }
-        } catch (ex: Exception) {
-            throw Exception("获取远程节目单xml失败，请检查网络连接", ex)
-        }
+    companion object {
+        private const val RT_CODE_SUCCESS = "S"
     }
 
-    /**
-     * 获取xml
-     */
-    suspend fun getEpgXml(url: String): String {
-        return getOrRefresh(0) {
-            fetchXml(url)
-        }
-    }
+    @Serializable
+    private data class ChannelListResponse(
+        val rtCode: String? = null,
+        val reason: String? = null,
+        val data: ChannelListData? = null,
+    )
+
+    @Serializable
+    private data class ChannelListData(
+        val channelList: List<ChannelItem> = emptyList(),
+    )
+
+    @Serializable
+    private data class ChannelItem(
+        val keyID: Long = 0,
+        val name: String = "",
+    )
+
+    @Serializable
+    private data class BillResponse(
+        val rtCode: String? = null,
+        val reason: String? = null,
+        val data: BillData? = null,
+    )
+
+    @Serializable
+    private data class BillData(
+        val billList: List<BillItem> = emptyList(),
+    )
+
+    @Serializable
+    private data class BillItem(
+        val channelID: Long = 0,
+        val name: String? = null,
+        val startDate: String? = null,
+        val endDate: String? = null,
+        /** 回看参数，形如 20260730000000-20260730010000 */
+        val args: String? = null,
+    )
 }

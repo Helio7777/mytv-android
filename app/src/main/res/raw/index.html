@@ -50,20 +50,9 @@
                     </van-cell-group>
 
                     <van-cell-group inset title="节目单">
-                        <van-cell title="自定义节目单">
+                        <van-cell title="节目单来源">
                             <template #label>
-                                <van-space class="w-full" direction="vertical" size="small">
-                                    <span>支持xml、xml.gz格式</span>
-                                    <van-field class="!p-0" placeholder="置为空时，将恢复默认"
-                                        v-model="settings.epgXmlUrl" type="textarea" rows="2"></van-field>
-                                </van-space>
-                            </template>
-
-                            <template #extra>
-                                <van-button
-                                    @click="settings.epgXmlCachedAt = 0; settings.epgCachedHash = 0; confirmSettings()"
-                                    size="small" type="primary">推送链接
-                                </van-button>
+                                <span>已移植 apk 内置节目单接口，不支持自定义</span>
                             </template>
                         </van-cell>
                     </van-cell-group>
@@ -79,7 +68,7 @@
 
                             <template #extra>
                                 <van-button
-                                        @click="settings.epgXmlCachedAt = 0; settings.epgCachedHash = 0; confirmSettings()"
+                                        @click="confirmSettings()"
                                         size="small" type="primary">推送
                                 </van-button>
                             </template>

@@ -12,10 +12,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yogiczy.mytv.data.entities.Iptv
+import top.yogiczy.mytv.data.entities.EpgProgramme
+import top.yogiczy.mytv.data.entities.EpgProgramme.Companion.isEnded
 import top.yogiczy.mytv.data.entities.IptvGroupList
 import top.yogiczy.mytv.data.entities.IptvGroupList.Companion.iptvIdx
 import top.yogiczy.mytv.data.entities.IptvGroupList.Companion.iptvList
 import top.yogiczy.mytv.data.utils.Constants
+import top.yogiczy.mytv.ui.screens.leanback.toast.LeanbackToastState
 import top.yogiczy.mytv.ui.screens.leanback.video.LeanbackVideoPlayerState
 import top.yogiczy.mytv.ui.screens.leanback.video.rememberLeanbackVideoPlayerState
 import top.yogiczy.mytv.ui.utils.SP
@@ -33,6 +36,14 @@ class LeanbackMainContentState(
 
     private var _currentIptvUrlIdx by mutableIntStateOf(0)
     val currentIptvUrlIdx get() = _currentIptvUrlIdx
+
+    /**
+     * 正在回看的节目，null 表示在看直播
+     */
+    private var _currentPlaybackProgramme by mutableStateOf<EpgProgramme?>(null)
+    val currentPlaybackProgramme get() = _currentPlaybackProgramme
+
+    val isPlayback get() = _currentPlaybackProgramme != null
 
     private var _isPanelVisible by mutableStateOf(false)
     var isPanelVisible
@@ -77,11 +88,19 @@ class LeanbackMainContentState(
                 }
             }
 
-            // 记忆可播放的域名
-            SP.iptvPlayableHostList += getUrlHost(_currentIptv.urlList[_currentIptvUrlIdx])
+            // 记忆可播放的域名（回看走的是另一套地址，不参与）
+            if (!isPlayback) {
+                SP.iptvPlayableHostList += getUrlHost(_currentIptv.urlList[_currentIptvUrlIdx])
+            }
         }
 
         videoPlayerState.onError {
+            // 回看失败不做换源，直接退回直播
+            if (isPlayback) {
+                backToLive()
+                return@onError
+            }
+
             if (_currentIptvUrlIdx < _currentIptv.urlList.size - 1) {
                 changeCurrentIptv(_currentIptv, _currentIptvUrlIdx + 1)
             }
@@ -91,7 +110,9 @@ class LeanbackMainContentState(
         }
 
         videoPlayerState.onCutoff {
-            changeCurrentIptv(_currentIptv, _currentIptvUrlIdx)
+            val programme = _currentPlaybackProgramme
+            if (programme != null) playbackProgramme(_currentIptv, programme)
+            else changeCurrentIptv(_currentIptv, _currentIptvUrlIdx)
         }
     }
 
@@ -112,13 +133,14 @@ class LeanbackMainContentState(
     fun changeCurrentIptv(iptv: Iptv, urlIdx: Int? = null) {
         _isPanelVisible = false
 
-        if (iptv == _currentIptv && urlIdx == null) return
+        if (iptv == _currentIptv && urlIdx == null && !isPlayback) return
 
-        if (iptv == _currentIptv && urlIdx != _currentIptvUrlIdx) {
+        if (iptv == _currentIptv && urlIdx != _currentIptvUrlIdx && !isPlayback) {
             SP.iptvPlayableHostList -= getUrlHost(_currentIptv.urlList[_currentIptvUrlIdx])
         }
 
         _isTempPanelVisible = true
+        _currentPlaybackProgramme = null
 
         _currentIptv = iptv
         SP.iptvLastIptvIdx = iptvGroupList.iptvIdx(_currentIptv)
@@ -135,6 +157,58 @@ class LeanbackMainContentState(
         val url = iptv.urlList[_currentIptvUrlIdx]
         log.d("播放${iptv.name}（${_currentIptvUrlIdx + 1}/${_currentIptv.urlList.size}）: $url")
 
+        videoPlayerState.prepare(url)
+    }
+
+    /**
+     * 当前频道是否支持回看
+     */
+    fun canPlayback(iptv: Iptv, programme: EpgProgramme): Boolean {
+        return iptv.catchupSource.isNotEmpty()
+            && programme.args.isNotEmpty()
+            && programme.isEnded()
+    }
+
+    /**
+     * 回看节目
+     *
+     * 地址拼法与原 apk Channel.playChannelBill 一致：ruAddress + 节目的 args。
+     */
+    fun playbackProgramme(iptv: Iptv, programme: EpgProgramme) {
+        if (!canPlayback(iptv, programme)) {
+            LeanbackToastState.I.showToast("当前节目不支持回看")
+            return
+        }
+
+        _isPanelVisible = false
+        _isTempPanelVisible = true
+
+        // 回看别的频道时，频道本身也要跟着切过去，退出回看才能回到这个频道的直播
+        if (iptv != _currentIptv) {
+            _currentIptv = iptv
+            SP.iptvLastIptvIdx = iptvGroupList.iptvIdx(iptv)
+            _currentIptvUrlIdx = max(0, iptv.urlList.indexOfFirst {
+                SP.iptvPlayableHostList.contains(getUrlHost(it))
+            })
+        }
+
+        _currentPlaybackProgramme = programme
+
+        val url = iptv.catchupSource + programme.args
+        log.d("回看${iptv.name} - ${programme.title}: $url")
+
+        videoPlayerState.prepare(url)
+    }
+
+    /**
+     * 从回看退回直播
+     */
+    fun backToLive() {
+        if (!isPlayback) return
+
+        _currentPlaybackProgramme = null
+        val url = _currentIptv.urlList[_currentIptvUrlIdx]
+        log.d("返回直播${_currentIptv.name}: $url")
         videoPlayerState.prepare(url)
     }
 

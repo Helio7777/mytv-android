@@ -16,7 +16,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import top.yogiczy.mytv.AppGlobal
 import top.yogiczy.mytv.R
-import top.yogiczy.mytv.data.repositories.epg.EpgRepository
 import top.yogiczy.mytv.data.repositories.iptv.IptvRepository
 import top.yogiczy.mytv.data.utils.Constants
 import top.yogiczy.mytv.utils.ApkInstaller
@@ -58,13 +57,6 @@ object HttpServer : Loggable() {
 
                 server.get("/live.m3u") { _, response ->
                     handleRawResource(response, context, "audio/x-mpegurl", R.raw.live)
-                }
-
-                server.get("/epg.json") { _, response ->
-                    wrapResponse(response).apply {
-                        setContentType("application/json")
-                        send("[]")
-                    }
                 }
 
                 server.get("/api/settings") { _, response ->
@@ -121,7 +113,6 @@ object HttpServer : Loggable() {
                         appTitle = Constants.APP_TITLE,
                         appRepo = Constants.APP_REPO,
                         iptvSourceUrl = SP.iptvSourceUrl,
-                        epgXmlUrl = SP.epgXmlUrl,
                         videoPlayerUserAgent = SP.videoPlayerUserAgent,
                         logHistory = Logger.history,
                     )
@@ -136,17 +127,11 @@ object HttpServer : Loggable() {
     ) {
         val body = request.getBody<JSONObjectBody>().get()
         val iptvSourceUrl = body.get("iptvSourceUrl").toString()
-        val epgXmlUrl = body.get("epgXmlUrl").toString()
         val videoPlayerUserAgent = body.get("videoPlayerUserAgent").toString()
 
         if (SP.iptvSourceUrl != iptvSourceUrl) {
             SP.iptvSourceUrl = iptvSourceUrl
             IptvRepository().clearCache()
-        }
-
-        if (SP.epgXmlUrl != epgXmlUrl) {
-            SP.epgXmlUrl = epgXmlUrl
-            EpgRepository().clearCache()
         }
 
         SP.videoPlayerUserAgent = videoPlayerUserAgent
@@ -215,7 +200,6 @@ private data class AllSettings(
     val appTitle: String,
     val appRepo: String,
     val iptvSourceUrl: String,
-    val epgXmlUrl: String,
     val videoPlayerUserAgent: String,
 
     val logHistory: List<Logger.HistoryItem>,
