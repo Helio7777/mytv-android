@@ -50,7 +50,8 @@ class LeanbackMedia3VideoPlayer(
             DefaultDataSource.Factory(context, DefaultHttpDataSource.Factory().apply {
                 setUserAgent(SP.videoPlayerUserAgent)
                 setConnectTimeoutMs(SP.videoPlayerLoadTimeout.toInt())
-                setReadTimeoutMs(SP.videoPlayerLoadTimeout.toInt())
+                // The UI timeout is intended for source switching, not for an HLS segment read.
+                setReadTimeoutMs(maxOf(SP.videoPlayerLoadTimeout, 1000L * 30).toInt())
                 setKeepPostFor302Redirects(true)
                 setAllowCrossProtocolRedirects(true)
             })
@@ -107,10 +108,8 @@ class LeanbackMedia3VideoPlayer(
                 if (uri != null) {
                     if (contentTypeAttempts[C.CONTENT_TYPE_HLS] != true) {
                         prepare(uri, C.CONTENT_TYPE_HLS)
-                    } else if (contentTypeAttempts[C.CONTENT_TYPE_OTHER] != true) {
-                        prepare(uri, C.CONTENT_TYPE_OTHER)
-                    } else if (contentTypeAttempts[C.CONTENT_TYPE_OTHER] != true) {
-                        prepare(uri, C.CONTENT_TYPE_OTHER)
+                    } else if (contentTypeAttempts[C.CONTENT_TYPE_RTSP] != true) {
+                        prepare(uri, C.CONTENT_TYPE_RTSP)
                     } else {
                         triggerError(PlaybackException.UNSUPPORTED_TYPE)
                     }
@@ -124,6 +123,15 @@ class LeanbackMedia3VideoPlayer(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_BUFFERING) {
+                // Do not let a normal rebuffer be mistaken for a frozen position and restart playback.
+                updatePositionJob?.cancel()
+                updatePositionJob = null
+                triggerProgress(
+                    positionMs = videoPlayer.currentPosition.coerceAtLeast(0),
+                    durationMs = videoPlayer.duration.coerceAtLeast(0),
+                    isPlaying = videoPlayer.playWhenReady,
+                    monitorCutoff = false,
+                )
                 triggerError(null)
                 triggerBuffering(true)
             } else if (playbackState == Player.STATE_READY) {

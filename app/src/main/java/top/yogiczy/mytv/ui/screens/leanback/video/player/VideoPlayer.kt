@@ -66,7 +66,8 @@ abstract class LeanbackVideoPlayer(
 
     protected fun triggerError(error: PlaybackException?) {
         onErrorListeners.forEach { it(error) }
-        if(error != PlaybackException.LOAD_TIMEOUT) {
+        // Clearing a transient buffering error must not cancel the initial load timeout.
+        if (error != null && error != PlaybackException.LOAD_TIMEOUT) {
             loadTimeoutJob?.cancel()
             loadTimeoutJob = null
         }

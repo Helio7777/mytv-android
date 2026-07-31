@@ -189,16 +189,14 @@ class EpgRepository : FileCacheRepository("epg-v2.json") {
 
     suspend fun getEpgList(refreshTimeThreshold: Int) = withContext(Dispatchers.Default) {
         try {
-            if (Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < refreshTimeThreshold) {
-                log.d("未到时间点，不刷新节目单")
-                return@withContext EpgList()
-            }
-
+            val beforeRefreshTime =
+                Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < refreshTimeThreshold
             val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
 
-            // 节目单按天下发，同一天内复用缓存
+            // 服务端通常在凌晨刷新节目单。新节目单可用前沿用上一天缓存，避免跨午夜时界面变空。
             val cached = getOrRefresh({ lastModified, _ ->
-                dateFormat.format(System.currentTimeMillis()) != dateFormat.format(lastModified)
+                !beforeRefreshTime &&
+                    dateFormat.format(System.currentTimeMillis()) != dateFormat.format(lastModified)
             }) {
                 Json.encodeToString(fetchEpgList().value)
             }
