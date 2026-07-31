@@ -43,7 +43,12 @@ data class EpgProgramme(
         /**
          * 节目进度
          */
-        fun EpgProgramme.progress() =
-            (System.currentTimeMillis() - startAt).toFloat() / (endAt - startAt)
+        fun EpgProgramme.progress(): Float {
+            val duration = endAt - startAt
+            if (duration <= 0) return 0f
+
+            return ((System.currentTimeMillis() - startAt).toFloat() / duration)
+                .coerceIn(0f, 1f)
+        }
     }
 }

@@ -44,6 +44,15 @@ class LeanbackMedia3VideoPlayer(
     private val contentTypeAttempts = mutableMapOf<Int, Boolean>()
     private var updatePositionJob: Job? = null
 
+    private fun prepareSafely(uri: Uri, contentType: Int? = null) {
+        try {
+            prepare(uri, contentType)
+        } catch (ex: Exception) {
+            log.e("创建播放源失败: $uri", ex)
+            triggerError(PlaybackException("PREPARE_ERROR", 10004))
+        }
+    }
+
     @OptIn(UnstableApi::class)
     private fun prepare(uri: Uri, contentType: Int? = null) {
         val dataSourceFactory =
@@ -101,15 +110,16 @@ class LeanbackMedia3VideoPlayer(
             if (ex.errorCode == Media3PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                 videoPlayer.seekToDefaultPosition()
                 videoPlayer.prepare()
+                triggerPrepared()
             }
             // 当解析容器不支持时，尝试使用其他解析容器
             else if (ex.errorCode == Media3PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED) {
                 val uri = videoPlayer.currentMediaItem?.localConfiguration?.uri
                 if (uri != null) {
                     if (contentTypeAttempts[C.CONTENT_TYPE_HLS] != true) {
-                        prepare(uri, C.CONTENT_TYPE_HLS)
+                        prepareSafely(uri, C.CONTENT_TYPE_HLS)
                     } else if (contentTypeAttempts[C.CONTENT_TYPE_RTSP] != true) {
-                        prepare(uri, C.CONTENT_TYPE_RTSP)
+                        prepareSafely(uri, C.CONTENT_TYPE_RTSP)
                     } else {
                         triggerError(PlaybackException.UNSUPPORTED_TYPE)
                     }
@@ -140,8 +150,8 @@ class LeanbackMedia3VideoPlayer(
                 updatePositionJob?.cancel()
                 updatePositionJob = coroutineScope.launch {
                     triggerProgress(
-                        positionMs = 0,
-                        durationMs = 0,
+                        positionMs = videoPlayer.currentPosition.coerceAtLeast(0),
+                        durationMs = videoPlayer.duration.coerceAtLeast(0),
                         isPlaying = videoPlayer.playWhenReady,
                         monitorCutoff = videoPlayer.playWhenReady,
                     )
@@ -247,7 +257,7 @@ class LeanbackMedia3VideoPlayer(
     @UnstableApi
     override fun prepare(url: String) {
         contentTypeAttempts.clear()
-        prepare(Uri.parse(url))
+        prepareSafely(Uri.parse(url))
     }
 
     override fun play() {

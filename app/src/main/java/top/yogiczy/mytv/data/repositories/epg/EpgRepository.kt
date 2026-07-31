@@ -179,7 +179,7 @@ class EpgRepository : FileCacheRepository("epg-v2.json") {
                 else Epg(
                     channel = channel.name,
                     programmes = EpgProgrammeList(programmes),
-                    catchupSource = channel.ruAddress.orEmpty(),
+                    catchupSource = channel.ruAddress.orEmpty().trim(),
                 )
             }
 
@@ -194,12 +194,33 @@ class EpgRepository : FileCacheRepository("epg-v2.json") {
             val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
 
             // 服务端通常在凌晨刷新节目单。新节目单可用前沿用上一天缓存，避免跨午夜时界面变空。
-            val cached = getOrRefresh({ lastModified, _ ->
-                !beforeRefreshTime &&
-                    dateFormat.format(System.currentTimeMillis()) != dateFormat.format(lastModified)
-            }) {
-                Json.encodeToString(fetchEpgList().value)
-            }
+            val cached = getOrRefresh(
+                isExpired = { lastModified, cacheData ->
+                    val cachedProgrammeCount = cacheData?.let {
+                        runCatching {
+                            json.decodeFromString<List<Epg>>(it).sumOf { epg -> epg.programmes.size }
+                        }.getOrNull()
+                    }
+                    val invalidOrEmpty = cachedProgrammeCount == null || cachedProgrammeCount == 0
+                    invalidOrEmpty || (!beforeRefreshTime &&
+                        dateFormat.format(System.currentTimeMillis()) != dateFormat.format(lastModified))
+                },
+                refreshOp = {
+                    json.encodeToString(fetchEpgList().value)
+                },
+                shouldCache = { data ->
+                    runCatching {
+                        json.decodeFromString<List<Epg>>(data)
+                            .sumOf { epg -> epg.programmes.size } > 0
+                    }.getOrDefault(false)
+                },
+                useStaleData = { data ->
+                    runCatching {
+                        json.decodeFromString<List<Epg>>(data.orEmpty())
+                            .sumOf { epg -> epg.programmes.size } > 0
+                    }.getOrDefault(false)
+                },
+            )
 
             EpgList(Json.decodeFromString<List<Epg>>(cached))
         } catch (ex: Exception) {

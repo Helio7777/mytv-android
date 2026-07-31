@@ -77,7 +77,8 @@ private fun rememberFpsState(): FpsState {
             withFrameMillis { ms ->
                 fpsCount++
                 if (fpsCount == 5) {
-                    val fps = (5_000 / (ms - lastUpdate)).toInt()
+                    val elapsed = (ms - lastUpdate).coerceAtLeast(1L)
+                    val fps = (5_000 / elapsed).toInt()
                     state = state.copy(
                         current = fps,
                         history = (state.history.takeLast(30) + fps).toImmutableList(),

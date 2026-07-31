@@ -32,6 +32,7 @@ fun LeanbackPanelIptvInfo(
     val iptv = iptvProvider()
     val iptvUrlIdx = iptvUrlIdxProvider()
     val currentProgrammes = currentProgrammesProvider()
+    val currentUrl = iptv.urlList.getOrNull(iptvUrlIdx)
 
     Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
@@ -69,10 +70,12 @@ fun LeanbackPanelIptvInfo(
                     }
 
                     // ipv4、iptv6标识
-                    Text(
-                        text = if (iptv.urlList[iptvUrlIdx].isIPv6()) "IPV6" else "IPV4",
-                        modifier = textModifier,
-                    )
+                    if (currentUrl != null) {
+                        Text(
+                            text = if (currentUrl.isIPv6()) "IPV6" else "IPV4",
+                            modifier = textModifier,
+                        )
+                    }
                 }
             }
         }

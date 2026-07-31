@@ -83,6 +83,9 @@ fun LeanbackMainContent(
         videoPlayerState = videoPlayerState,
         iptvGroupList = iptvGroupList,
     )
+    LaunchedEffect(mainContentState) {
+        mainContentState.initialize()
+    }
     var playbackControlsVisible by remember { mutableStateOf(false) }
     var programmeGuideVisible by remember { mutableStateOf(false) }
 
@@ -91,9 +94,9 @@ fun LeanbackMainContent(
     }
     val panelChannelNoSelectState = rememberLeanbackPanelChannelNoSelectState(
         onChannelNoConfirm = {
-            val channelNo = it.toInt() - 1
+            val channelNo = it.toIntOrNull()?.minus(1)
 
-            if (channelNo in iptvGroupList.iptvList.indices) {
+            if (channelNo != null && channelNo in iptvGroupList.iptvList.indices) {
                 mainContentState.changeCurrentIptv(iptvGroupList.iptvList[channelNo])
             }
         }

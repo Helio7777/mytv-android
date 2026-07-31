@@ -57,6 +57,8 @@ class LeanbackPanelChannelNoSelectState(
     val channelNo get() = _channelNo
 
     fun input(no: Int) {
+        if (_channelNo.length >= 4) return
+
         _channelNo += no.toString()
         channel.trySend(_channelNo)
     }

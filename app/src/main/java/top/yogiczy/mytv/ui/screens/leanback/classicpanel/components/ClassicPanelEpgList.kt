@@ -69,7 +69,13 @@ fun LeanbackClassicPanelEpgList(
         val programmesGroup = remember(epg) {
             epg.programmes.groupBy { dateFormat.format(it.startAt) }
         }
-        var currentDay by remember(programmesGroup) { mutableStateOf(dateFormat.format(System.currentTimeMillis())) }
+        var currentDay by remember(programmesGroup) {
+            val today = dateFormat.format(System.currentTimeMillis())
+            mutableStateOf(
+                today.takeIf { it in programmesGroup }
+                    ?: programmesGroup.keys.first(),
+            )
+        }
         val programmes = remember(currentDay, programmesGroup) {
             programmesGroup.getOrElse(currentDay) { emptyList() }
         }
@@ -138,6 +144,20 @@ fun LeanbackClassicPanelEpgList(
                 }
             }
         }
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxHeight()
+                .width(240.dp)
+                .background(MaterialTheme.colorScheme.background.copy(0.7f)),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "当前频道暂无节目",
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
@@ -153,7 +173,7 @@ private fun LeanbackClassicPanelEpgItem(
 
     // 回看：频道有回看地址 + 节目带 args + 节目已经播完
     val canPlayback = playbackSupportedProvider()
-        && programme.args.isNotEmpty()
+        && programme.args.isNotBlank()
         && programme.isEnded()
 
     val focusRequester = remember { FocusRequester() }
@@ -254,21 +274,21 @@ private fun LeanbackClassicPanelEpgDayItem(
             onClick = {},
             headlineContent = {
                 Column {
-                    val key = day.split(" ")
+                    val key = day.split(" ", limit = 2)
 
                     Text(
                         text = when (day) {
                             today -> "今天"
                             tomorrow -> "明天"
                             dayAfterTomorrow -> "后天"
-                            else -> key[0]
+                            else -> key.firstOrNull().orEmpty()
                         },
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                     )
 
                     Text(
-                        text = key[1],
+                        text = key.getOrElse(1) { "" },
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                     )

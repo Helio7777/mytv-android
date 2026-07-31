@@ -147,7 +147,8 @@ object HttpServer : Loggable() {
         val body = request.getBody<MultipartFormDataBody>()
 
         val os = uploadedApkFile.outputStream()
-        val contentLength = request.headers["Content-Length"]?.toLong() ?: 1
+        val contentLength = request.headers["Content-Length"]?.toLongOrNull()?.takeIf { it > 0 }
+            ?: -1L
         var hasReceived = 0L
 
         body.setMultipartCallback { part ->
@@ -155,7 +156,12 @@ object HttpServer : Loggable() {
                 body.setDataCallback { _, bb ->
                     val byteArray = bb.allByteArray
                     hasReceived += byteArray.size
-                    showToast("正在接收文件: ${(hasReceived * 100f / contentLength).toInt()}%")
+                    val progress = if (contentLength > 0) {
+                        "${(hasReceived * 100f / contentLength).toInt().coerceIn(0, 100)}%"
+                    } else {
+                        ""
+                    }
+                    showToast("正在接收更新$progress")
                     os.write(byteArray)
                 }
             }
