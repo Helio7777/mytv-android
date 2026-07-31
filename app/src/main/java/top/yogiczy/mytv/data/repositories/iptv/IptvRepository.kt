@@ -48,7 +48,7 @@ class IptvRepository : FileCacheRepository("iptv.txt") {
                     throw Exception("获取远程直播源失败: $code")
                 }
 
-                return@with body!!.string()
+                return@with body?.string() ?: throw Exception("直播源响应为空")
             }
         } catch (ex: Exception) {
             log.e("获取远程直播源失败", ex)
@@ -79,21 +79,48 @@ class IptvRepository : FileCacheRepository("iptv.txt") {
             }
 
             val parser = IptvParser.instances.first { it.isSupport(sourceUrl, sourceData) }
-            val groupList = parser.parse(sourceData)
+            val parsedGroupList = parser.parse(sourceData)
+            val groupList = IptvGroupList(
+                parsedGroupList.map { group ->
+                    group.copy(
+                        iptvList = IptvList(
+                            group.iptvList.map { iptv ->
+                                iptv.copy(
+                                    urlList = iptv.urlList
+                                        .map { it.trim() }
+                                        .filter { it.isNotBlank() }
+                                )
+                            }.filter { iptv -> iptv.urlList.isNotEmpty() }
+                        )
+                    )
+                }.filter { it.iptvList.isNotEmpty() }
+            )
+
+            if (groupList.flatMap { it.iptvList }.isEmpty()) {
+                throw Exception("直播源中没有可用频道")
+            }
+
             log.i("解析直播源完成：${groupList.size}个分组，${groupList.flatMap { it.iptvList }.size}个频道")
 
             if (simplify) {
-                return IptvGroupList(groupList.map { group ->
+                val simplifiedGroupList = IptvGroupList(groupList.map { group ->
                     IptvGroup(
                         name = group.name, iptvList = IptvList(group.iptvList.filter { iptv ->
                             simplifyTest(group, iptv)
                         })
                     )
                 }.filter { it.iptvList.isNotEmpty() })
+
+                if (simplifiedGroupList.flatMap { it.iptvList }.isEmpty()) {
+                    throw Exception("精简后的直播源中没有可用频道")
+                }
+                return simplifiedGroupList
             }
 
             return groupList
         } catch (ex: Exception) {
+            // A cached HTML/error response must not block playback for the full cache period.
+            if (sourceUrl != Constants.IPTV_SOURCE_URL) clearCache()
             log.e("获取直播源失败", ex)
             throw Exception(ex)
         }

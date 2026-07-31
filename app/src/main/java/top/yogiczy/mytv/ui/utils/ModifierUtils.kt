@@ -51,14 +51,18 @@ fun Modifier.handleLeanbackDragGestures(
     val speedThreshold = 100.dp
     val distanceThreshold = 10.dp
 
-    val verticalTracker = VelocityTracker()
+    var verticalTracker = VelocityTracker()
     var verticalDragOffset = 0f
-    val horizontalTracker = VelocityTracker()
+    var horizontalTracker = VelocityTracker()
     var horizontalDragOffset = 0f
 
 
     return this then pointerInput(Unit) {
         detectVerticalDragGestures(
+            onDragStart = {
+                verticalDragOffset = 0f
+                verticalTracker = VelocityTracker()
+            },
             onDragEnd = {
                 if (verticalDragOffset.absoluteValue > distanceThreshold.toPx()) {
                     if (verticalTracker.calculateVelocity().y > speedThreshold.toPx()) {
@@ -67,6 +71,10 @@ fun Modifier.handleLeanbackDragGestures(
                         onSwipeUp()
                     }
                 }
+                verticalDragOffset = 0f
+            },
+            onDragCancel = {
+                verticalDragOffset = 0f
             },
         ) { change, dragAmount ->
             verticalDragOffset += dragAmount
@@ -74,6 +82,10 @@ fun Modifier.handleLeanbackDragGestures(
         }
     }.pointerInput(Unit) {
         detectHorizontalDragGestures(
+            onDragStart = {
+                horizontalDragOffset = 0f
+                horizontalTracker = VelocityTracker()
+            },
             onDragEnd = {
                 if (horizontalDragOffset.absoluteValue > distanceThreshold.toPx()) {
                     if (horizontalTracker.calculateVelocity().x > speedThreshold.toPx()) {
@@ -82,6 +94,10 @@ fun Modifier.handleLeanbackDragGestures(
                         onSwipeLeft()
                     }
                 }
+                horizontalDragOffset = 0f
+            },
+            onDragCancel = {
+                horizontalDragOffset = 0f
             },
         ) { change, dragAmount ->
             horizontalDragOffset += dragAmount

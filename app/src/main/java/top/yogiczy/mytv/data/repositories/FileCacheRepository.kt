@@ -21,7 +21,12 @@ abstract class FileCacheRepository(
 
     private suspend fun setCacheData(data: String) = withContext(Dispatchers.IO) {
         val file = getCacheFile()
-        file.writeText(data)
+        val tempFile = File(file.parentFile, "${file.name}.tmp")
+        tempFile.writeText(data)
+        if (!tempFile.renameTo(file)) {
+            tempFile.copyTo(file, overwrite = true)
+            tempFile.delete()
+        }
     }
 
     protected suspend fun getOrRefresh(cacheTime: Long, refreshOp: suspend () -> String): String {
@@ -42,16 +47,24 @@ abstract class FileCacheRepository(
     protected suspend fun getOrRefresh(
         isExpired: (lastModified: Long, cacheData: String?) -> Boolean,
         refreshOp: suspend () -> String,
+        shouldCache: (String) -> Boolean = { true },
+        useStaleData: (String?) -> Boolean = { false },
     ): String {
         var data = getCacheData()
+        val staleData = data
 
         if (isExpired(getCacheFile().lastModified(), data)) {
             data = null
         }
 
         if (data.isNullOrBlank()) {
-            data = refreshOp()
-            setCacheData(data)
+            val refreshedData = refreshOp()
+            if (shouldCache(refreshedData)) {
+                data = refreshedData
+                setCacheData(refreshedData)
+            } else {
+                data = if (useStaleData(staleData)) staleData ?: refreshedData else refreshedData
+            }
         }
 
         return data

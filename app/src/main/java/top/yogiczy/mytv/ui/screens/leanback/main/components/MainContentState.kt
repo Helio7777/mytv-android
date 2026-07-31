@@ -74,11 +74,9 @@ class LeanbackMainContentState(
             _isQuickPanelVisible = value
         }
 
-    init {
-        changeCurrentIptv(iptvGroupList.iptvList.getOrElse(SP.iptvLastIptvIdx) {
-            iptvGroupList.firstOrNull()?.iptvList?.firstOrNull() ?: Iptv()
-        })
+    private var initialized = false
 
+    init {
         videoPlayerState.onReady {
             coroutineScope.launch {
                 val name = _currentIptv.name
@@ -91,7 +89,9 @@ class LeanbackMainContentState(
 
             // 记忆可播放的域名（回看走的是另一套地址，不参与）
             if (!isPlayback) {
-                SP.iptvPlayableHostList += getUrlHost(_currentIptv.urlList[_currentIptvUrlIdx])
+                _currentIptv.urlList.getOrNull(_currentIptvUrlIdx)?.let { url ->
+                    SP.iptvPlayableHostList += getUrlHost(url)
+                }
             }
         }
 
@@ -102,12 +102,16 @@ class LeanbackMainContentState(
                 return@onError
             }
 
+            val failedUrl = _currentIptv.urlList.getOrNull(_currentIptvUrlIdx)
+            failedUrl?.let { SP.iptvPlayableHostList -= getUrlHost(it) }
+
             if (_currentIptvUrlIdx < _currentIptv.urlList.size - 1) {
                 changeCurrentIptv(_currentIptv, _currentIptvUrlIdx + 1)
+            } else {
+                // All known lines have failed. Keep the failed channel selected so
+                // the user can choose another line/channel without a stale loading panel.
+                _isTempPanelVisible = false
             }
-
-            // 从记忆中删除不可播放的域名
-            SP.iptvPlayableHostList -= getUrlHost(_currentIptv.urlList[_currentIptvUrlIdx])
         }
 
         videoPlayerState.onCutoff {
@@ -128,6 +132,15 @@ class LeanbackMainContentState(
         }
     }
 
+    fun initialize() {
+        if (initialized) return
+        initialized = true
+
+        changeCurrentIptv(iptvGroupList.iptvList.getOrElse(SP.iptvLastIptvIdx) {
+            iptvGroupList.firstOrNull()?.iptvList?.firstOrNull() ?: Iptv()
+        })
+    }
+
     private fun getPrevIptv(): Iptv {
         val currentIndex = iptvGroupList.iptvIdx(_currentIptv)
         return iptvGroupList.iptvList.getOrElse(currentIndex - 1) {
@@ -143,12 +156,18 @@ class LeanbackMainContentState(
     }
 
     fun changeCurrentIptv(iptv: Iptv, urlIdx: Int? = null) {
+        if (iptv == _currentIptv && urlIdx == null && !isPlayback) return
+        if (iptv.urlList.none { it.isNotBlank() }) {
+            log.w("频道没有可播放地址: ${iptv.name}")
+            return
+        }
+
         _isPanelVisible = false
 
-        if (iptv == _currentIptv && urlIdx == null && !isPlayback) return
-
         if (iptv == _currentIptv && urlIdx != _currentIptvUrlIdx && !isPlayback) {
-            SP.iptvPlayableHostList -= getUrlHost(_currentIptv.urlList[_currentIptvUrlIdx])
+            _currentIptv.urlList.getOrNull(_currentIptvUrlIdx)?.let { url ->
+                SP.iptvPlayableHostList -= getUrlHost(url)
+            }
         }
 
         _isTempPanelVisible = true
@@ -167,7 +186,11 @@ class LeanbackMainContentState(
             (urlIdx + _currentIptv.urlList.size) % _currentIptv.urlList.size
         }
 
-        val url = iptv.urlList[_currentIptvUrlIdx]
+        val url = iptv.urlList.getOrNull(_currentIptvUrlIdx) ?: run {
+            _isTempPanelVisible = false
+            log.w("频道没有可用直播地址: ${iptv.name}")
+            return
+        }
         log.d("播放${iptv.name}（${_currentIptvUrlIdx + 1}/${_currentIptv.urlList.size}）: $url")
 
         videoPlayerState.prepare(url)
@@ -181,8 +204,9 @@ class LeanbackMainContentState(
         programme: EpgProgramme,
         catchupSource: String = iptv.catchupSource,
     ): Boolean {
-        return catchupSource.isNotEmpty()
-            && programme.args.isNotEmpty()
+        return iptv.urlList.any { it.isNotBlank() }
+            && catchupSource.isNotBlank()
+            && programme.args.isNotBlank()
             && programme.isEnded()
     }
 
@@ -196,7 +220,7 @@ class LeanbackMainContentState(
         programme: EpgProgramme,
         catchupSource: String = iptv.catchupSource,
     ) {
-        val resolvedCatchupSource = catchupSource.ifBlank { iptv.catchupSource }
+        val resolvedCatchupSource = catchupSource.ifBlank { iptv.catchupSource }.trim()
         if (!canPlayback(iptv, programme, resolvedCatchupSource)) {
             LeanbackToastState.I.showToast("当前节目不支持回看")
             return
@@ -217,7 +241,7 @@ class LeanbackMainContentState(
         _currentPlaybackProgramme = programme
         currentPlaybackSource = resolvedCatchupSource
 
-        val url = resolvedCatchupSource + programme.args
+        val url = resolvedCatchupSource + programme.args.trim()
         log.d("回看${iptv.name} - ${programme.title}: $url")
 
         videoPlayerState.prepare(url)
@@ -231,7 +255,12 @@ class LeanbackMainContentState(
 
         _currentPlaybackProgramme = null
         currentPlaybackSource = ""
-        val url = _currentIptv.urlList[_currentIptvUrlIdx]
+        val url = _currentIptv.urlList.getOrNull(_currentIptvUrlIdx)
+        if (url.isNullOrBlank()) {
+            _isTempPanelVisible = false
+            log.w("频道没有可用直播地址，无法返回直播: ${_currentIptv.name}")
+            return
+        }
         log.d("返回直播${_currentIptv.name}: $url")
         videoPlayerState.prepare(url)
     }
@@ -259,5 +288,12 @@ fun rememberLeanbackMainContentState(
 }
 
 private fun getUrlHost(url: String): String {
-    return url.split("://").getOrElse(1) { "" }.split("/").firstOrNull() ?: url
+    val normalized = url.trim()
+    val authority = normalized
+        .substringAfter("://", normalized)
+        .substringBefore('/')
+        .substringBefore('?')
+        .substringBefore('#')
+        .trim()
+    return authority.ifBlank { normalized }.lowercase()
 }

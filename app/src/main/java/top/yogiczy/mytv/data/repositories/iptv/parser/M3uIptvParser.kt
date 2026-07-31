@@ -8,22 +8,30 @@ import top.yogiczy.mytv.data.entities.IptvList
 class M3uIptvParser : IptvParser {
 
     override fun isSupport(url: String, data: String): Boolean {
-        return data.startsWith("#EXTM3U")
+        return data.trimStart()
+            .removePrefix("\uFEFF")
+            .trimStart()
+            .startsWith("#EXTM3U", ignoreCase = true)
     }
 
     override suspend fun parse(data: String): IptvGroupList {
-        val lines = data.split("\r\n", "\n")
+        val lines = data.lineSequence().toList()
         val iptvList = mutableListOf<IptvResponseItem>()
 
         lines.forEachIndexed { index, line ->
-            if (!line.startsWith("#EXTINF")) return@forEachIndexed
+            val trimmedLine = line.trimStart().removePrefix("\uFEFF").trimStart()
+            if (!trimmedLine.startsWith("#EXTINF", ignoreCase = true)) return@forEachIndexed
 
-            val name = line.split(",").last()
-            val channelName = Regex("tvg-name=\"(.+?)\"").find(line)?.groupValues?.get(1) ?: name
-            val channelNo = Regex("tvg-chno=\"(.+?)\"").find(line)?.groupValues?.get(1) ?: ""
-            val groupName = Regex("group-title=\"(.+?)\"").find(line)?.groupValues?.get(1) ?: "其他"
+            val name = trimmedLine.substringAfterLast(',', "").trim()
+            if (name.isBlank()) return@forEachIndexed
+
+            val channelName = Regex("tvg-name=\"(.+?)\"").find(trimmedLine)?.groupValues?.get(1) ?: name
+            val channelNo = Regex("tvg-chno=\"(.+?)\"").find(trimmedLine)?.groupValues?.get(1) ?: ""
+            val groupName = Regex("group-title=\"(.+?)\"").find(trimmedLine)?.groupValues?.get(1) ?: "其他"
             val catchupSource =
-                Regex("catchup-source=\"(.+?)\"").find(line)?.groupValues?.get(1) ?: ""
+                Regex("catchup-source=\"(.+?)\"").find(trimmedLine)?.groupValues?.get(1) ?: ""
+            val url = nextUrl(lines, index + 1)
+            if (url.isBlank() || url.startsWith("#")) return@forEachIndexed
 
             iptvList.add(
                 IptvResponseItem(
@@ -31,7 +39,7 @@ class M3uIptvParser : IptvParser {
                     channelName = channelName.trim(),
                     channelNo = channelNo.trim(),
                     groupName = groupName.trim(),
-                    url = lines[index + 1].trim(),
+                    url = url,
                     catchupSource = catchupSource.trim(),
                 )
             )
@@ -53,6 +61,19 @@ class M3uIptvParser : IptvParser {
                 })
             )
         })
+    }
+
+    private fun nextUrl(lines: List<String>, startIndex: Int): String {
+        for (index in startIndex until lines.size) {
+            val candidate = lines[index].trim()
+            if (candidate.isBlank()) continue
+            if (candidate.startsWith("#")) {
+                if (candidate.startsWith("#EXTINF", ignoreCase = true)) break
+                continue
+            }
+            return candidate
+        }
+        return ""
     }
 
     private data class IptvResponseItem(

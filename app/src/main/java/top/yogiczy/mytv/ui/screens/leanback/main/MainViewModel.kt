@@ -22,6 +22,10 @@ import top.yogiczy.mytv.data.utils.Constants
 import top.yogiczy.mytv.ui.utils.SP
 
 class LeanbackMainViewModel : ViewModel() {
+    private companion object {
+        const val EPG_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
+    }
+
     private val iptvRepository = IptvRepository()
     private val epgRepository = EpgRepository()
 
@@ -66,22 +70,32 @@ class LeanbackMainViewModel : ViewModel() {
     }
 
     private suspend fun refreshEpg() {
-        if (!SP.epgEnable) return
-        if (_uiState.value is LeanbackMainUiState.Ready) {
-            flow {
-                emit(
-                    epgRepository.getEpgList(
-                        refreshTimeThreshold = SP.epgRefreshTimeThreshold,
+        while (true) {
+            if (SP.epgEnable && _uiState.value is LeanbackMainUiState.Ready) {
+                flow {
+                    emit(
+                        epgRepository.getEpgList(
+                            refreshTimeThreshold = SP.epgRefreshTimeThreshold,
+                        )
                     )
-                )
-            }
-                .retry(Constants.HTTP_RETRY_COUNT) { delay(Constants.HTTP_RETRY_INTERVAL); true }
-                .catch { emit(EpgList()) }
-                .map { epgList ->
-                    _uiState.value =
-                        (_uiState.value as LeanbackMainUiState.Ready).copy(epgList = epgList)
                 }
-                .collect()
+                    .retry(Constants.HTTP_RETRY_COUNT) {
+                        delay(Constants.HTTP_RETRY_INTERVAL)
+                        true
+                    }
+                    // Keep the last usable schedule during a transient network/server error.
+                    .catch { }
+                    .collect { epgList ->
+                        val currentState = _uiState.value
+                        if (currentState is LeanbackMainUiState.Ready) {
+                            _uiState.value = currentState.copy(epgList = epgList)
+                        }
+                    }
+            }
+
+            // Re-check the cache around midnight and the configured refresh threshold
+            // without issuing a network request when the cached day is still valid.
+            delay(EPG_REFRESH_INTERVAL_MS)
         }
     }
 }

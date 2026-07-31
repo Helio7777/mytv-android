@@ -151,7 +151,8 @@ private fun LeanbackClassicPanelScreenContent(
             if (iptvFavoriteListVisibleProvider())
                 LeanbackClassicPanelScreenFavoriteIptvGroup
             else
-                iptvGroupList[max(0, iptvGroupList.iptvGroupIdx(currentIptvProvider()))]
+                iptvGroupList.getOrNull(max(0, iptvGroupList.iptvGroupIdx(currentIptvProvider())))
+                    ?: IptvGroup()
         )
     }
 
@@ -224,7 +225,7 @@ private fun LeanbackClassicPanelScreenContent(
             LeanbackClassicPanelEpgList(
                 epgProvider = { epgListProvider().findByChannel(focusedIptv) },
                 playbackSupportedProvider = {
-                    epgListProvider().catchupSource(focusedIptv).isNotEmpty()
+                    epgListProvider().catchupSource(focusedIptv).isNotBlank()
                 },
                 onProgrammeSelected = { onProgrammePlayback(focusedIptv, it) },
                 exitFocusRequesterProvider = { focusedIptvFocusRequester },

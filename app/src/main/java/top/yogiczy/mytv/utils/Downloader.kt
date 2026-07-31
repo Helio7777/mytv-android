@@ -1,8 +1,6 @@
 package top.yogiczy.mytv.utils
 
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -32,7 +30,8 @@ object Downloader : Loggable() {
                     }
 
                     val file = File(filePath)
-                    FileOutputStream(file).use { fos -> fos.write(body!!.bytes()) }
+                    val responseBody = body ?: throw Exception("下载响应为空")
+                    FileOutputStream(file).use { fos -> fos.write(responseBody.bytes()) }
                 }
             } catch (ex: Exception) {
                 log.e("下载文件失败", ex)
@@ -44,21 +43,27 @@ object Downloader : Loggable() {
         private val originalResponse: okhttp3.Response,
         private val onProgressCb: ((Int) -> Unit)?,
     ) : okhttp3.ResponseBody() {
-        override fun contentLength() = originalResponse.body!!.contentLength()
+        override fun contentLength() = originalResponse.body?.contentLength() ?: -1L
 
         override fun contentType() = originalResponse.body?.contentType()
 
         override fun source(): BufferedSource {
-            return object : ForwardingSource(originalResponse.body!!.source()) {
+            val responseBody = originalResponse.body
+                ?: throw IllegalStateException("下载响应为空")
+
+            return object : ForwardingSource(responseBody.source()) {
                 var totalBytesRead = 0L
 
                 override fun read(sink: okio.Buffer, byteCount: Long): Long {
                     val bytesRead = super.read(sink, byteCount)
                     totalBytesRead += if (bytesRead != -1L) bytesRead else 0
-                    val progress = (totalBytesRead * 100 / contentLength()).toInt()
-                    CoroutineScope(Dispatchers.IO).launch {
-                        onProgressCb?.invoke(progress)
+                    val length = contentLength()
+                    val progress = if (length > 0) {
+                        (totalBytesRead * 100 / length).toInt().coerceIn(0, 100)
+                    } else {
+                        0
                     }
+                    onProgressCb?.invoke(progress)
                     return bytesRead
                 }
             }.buffer()

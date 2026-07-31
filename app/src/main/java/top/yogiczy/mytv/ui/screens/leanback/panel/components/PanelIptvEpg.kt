@@ -60,7 +60,7 @@ fun LeanbackPanelIptvEpgDialog(
     if (showDialogProvider()) {
         val iptv = iptvProvider()
         val epg = epgProvider()
-        val playbackSupported = epg.catchupSource.ifBlank { iptv.catchupSource }.isNotEmpty()
+        val playbackSupported = epg.catchupSource.ifBlank { iptv.catchupSource }.isNotBlank()
 
         AlertDialog(
             modifier = modifier,
@@ -77,10 +77,13 @@ fun LeanbackPanelIptvEpgDialog(
                     epg.programmes.indexOf(initialProgramme)
                 } else {
                     epg.programmes.indexOfFirst { it.isLive() }
-                }
+                }.coerceAtLeast(0)
+                val focusProgramme = initialProgramme
+                    ?: epg.programmes.getOrNull(initialProgrammeIndex)
 
-                val listState = TvLazyListState(
-                    max(0, initialProgrammeIndex - 2))
+                val listState = remember(iptv, epg, initialProgramme) {
+                    TvLazyListState(max(0, initialProgrammeIndex - 2))
+                }
 
                 LaunchedEffect(listState) {
                     snapshotFlow { listState.isScrollInProgress }
@@ -98,16 +101,12 @@ fun LeanbackPanelIptvEpgDialog(
                             val focusRequester = remember { FocusRequester() }
 
                             val canPlayback = playbackSupported
-                                && programme.args.isNotEmpty()
+                                && programme.args.isNotBlank()
                                 && programme.isEnded()
                             val isCurrentPlayback = programme == initialProgramme
 
                             LaunchedEffect(Unit) {
-                                val shouldFocus = if (initialProgramme != null) {
-                                    programme == initialProgramme
-                                } else {
-                                    programme.isLive()
-                                }
+                                val shouldFocus = programme == focusProgramme
                                 if (shouldFocus && !hasFocused) {
                                     hasFocused = true
                                     focusRequester.requestFocus()
