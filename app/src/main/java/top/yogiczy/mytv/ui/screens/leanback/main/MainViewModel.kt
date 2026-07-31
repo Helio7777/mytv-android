@@ -21,11 +21,9 @@ import top.yogiczy.mytv.data.repositories.iptv.IptvRepository
 import top.yogiczy.mytv.data.utils.Constants
 import top.yogiczy.mytv.ui.utils.SP
 
-class LeanbackMainViewModel : ViewModel() {
-    private companion object {
-        const val EPG_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
-    }
+private const val EPG_REFRESH_INTERVAL_MS = 5 * 60 * 1000L
 
+class LeanbackMainViewModel : ViewModel() {
     private val iptvRepository = IptvRepository()
     private val epgRepository = EpgRepository()
 
